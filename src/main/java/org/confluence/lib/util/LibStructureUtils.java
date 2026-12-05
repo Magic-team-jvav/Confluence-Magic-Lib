@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.List;
@@ -167,7 +168,7 @@ public final class LibStructureUtils {
     }
 
     /// 从洞穴中心往下摸，找到「实心面 + 上方是洞内挖出来的空气」的那一格（用来在洞穴地面上插石笋）；找不到返回 null
-    public static BlockPos findCaveFloor(Object2IntMap<BlockPos> blockMap, BlockPos center, int maxSteps) {
+    public static @Nullable BlockPos findCaveFloor(Object2IntMap<BlockPos> blockMap, BlockPos center, int maxSteps) {
         BlockPos.MutableBlockPos pos = center.mutable();
         for (int i = 0; i < maxSteps; i++) {
             pos.move(Direction.DOWN);
@@ -181,7 +182,7 @@ public final class LibStructureUtils {
     }
 
     /// 从洞穴中心往上摸，找到「实心顶 + 下方是洞内挖出来的空气」的那一格（用来在天花板上挂钟乳石）；找不到返回 null
-    public static BlockPos findCaveCeiling(Object2IntMap<BlockPos> blockMap, BlockPos center, int maxSteps) {
+    public static @Nullable BlockPos findCaveCeiling(Object2IntMap<BlockPos> blockMap, BlockPos center, int maxSteps) {
         BlockPos.MutableBlockPos pos = center.mutable();
         for (int i = 0; i < maxSteps; i++) {
             pos.move(Direction.UP);
@@ -195,7 +196,7 @@ public final class LibStructureUtils {
     }
 
     /// 从 startY 往下摸，找到该列结构里最上面那一格空气（也就是洞顶那一格）；找不到返回 null
-    public static BlockPos findTopAir(Object2IntMap<BlockPos> blockMap, int x, int z, int startY, int maxSteps) {
+    public static @Nullable BlockPos findTopAir(Object2IntMap<BlockPos> blockMap, int x, int z, int startY, int maxSteps) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, startY, z);
         for (int i = 0; i < maxSteps; i++) {
             if (blockMap.containsKey(pos) && blockMap.getInt(pos) == 0) return pos.immutable();
