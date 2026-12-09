@@ -1,22 +1,25 @@
 package org.confluence.lib.common.menu;
 
 import com.mojang.datafixers.util.Function6;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import org.confluence.lib.common.recipe.EitherAmountRecipe4x;
 import org.confluence.lib.common.recipe.MenuRecipeInput;
+import org.confluence.lib.network.s2c.MultiRecipeSyncPacketS2C;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
 
-public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R extends EitherAmountRecipe4x<I>, S extends ToggleAmountResultSlot<R>, A extends ContainerLevelAccess> extends AbstractContainerMenu {
+public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R extends EitherAmountRecipe4x<I>, S extends ToggleAmountResultSlot<R>, A extends ContainerLevelAccess> extends AbstractContainerMenu implements MultiRecipeSyncPacketS2C.Setter {
     public static final int INPUT_START = 1;
     public static final int INPUT_END = 17;
     public static final int INV_SLOT_START = 17;
@@ -30,8 +33,9 @@ public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R e
     protected final I input;
     protected final ResultContainer result;
     protected final DataSlot selectedRecipeIndex = DataSlot.standalone();
-    protected List<R> recipes = new ArrayList<>();
+    protected List<R> recipes = List.of(); // 仅服务端
 
+    @SuppressWarnings("unchecked")
     public <M extends EitherAmountContainerMenu4x<I, R, S, A>> EitherAmountContainerMenu4x(MenuType<M> menuType, RecipeType<R> recipeType, int containerId, Inventory inventory, A access, BiFunction<M, Integer, I> inputFactory, Function6<I, ResultContainer, Integer, Integer, Integer, Runnable, S> resultSlotFactory) {
         super(menuType, containerId);
         this.recipeType = recipeType;
@@ -67,14 +71,14 @@ public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R e
         return selectedRecipeIndex.get();
     }
 
-    public int getRecipesAmount() {
-        return recipes.size();
+    @SuppressWarnings("unchecked")
+    @Override
+    public void setRecipes(List<? extends Recipe<?>> recipes) {
+        this.recipes = (List<R>) recipes;
     }
 
-    public ItemStack getUpResult() {
-        int index = getUpIndex();
-        if (index == -1) return result.getItem(0);
-        return recipes.get(index).getResult();
+    public int getRecipesAmount() {
+        return recipes.size();
     }
 
     public int getUpIndex() {
@@ -90,12 +94,6 @@ public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R e
             }
         }
         return -1;
-    }
-
-    public ItemStack getDownResult() {
-        int index = getDownIndex();
-        if (index == -1) return result.getItem(0);
-        return recipes.get(index).getResult();
     }
 
     public int getDownIndex() {
@@ -156,27 +154,31 @@ public abstract class EitherAmountContainerMenu4x<I extends MenuRecipeInput, R e
 
     @Override
     public void slotsChanged(Container container) {
-        input.asCraftingInput(true);
-        this.recipes = player.level().getRecipeManager().getRecipesFor(recipeType, input, player.level());
-        if (selectedRecipeIndex.get() >= recipes.size()) {
-            selectedRecipeIndex.set(recipes.size() - 1);
-        }
         access.execute((level, pos) -> {
             if (player instanceof ServerPlayer serverPlayer) {
-                ItemStack itemStack = ItemStack.EMPTY;
+                input.asCraftingInput(true);
+                this.recipes = player.level().getRecipeManager().getRecipesFor(recipeType, input, player.level());
+                if (selectedRecipeIndex.get() >= recipes.size()) {
+                    selectedRecipeIndex.set(Math.max(getRecipesAmount() - 1, 0));
+                }
+                ItemStack stack = ItemStack.EMPTY;
                 if (!recipes.isEmpty()) {
-                    if (selectedRecipeIndex.get() == -1) selectedRecipeIndex.set(0);
                     R recipe = recipes.get(selectedRecipeIndex.get());
-                    itemStack = recipe.getResult().copy();
+                    stack = recipe.getResult().copy();
                     resultSlot.setCurrentRecipe(recipe);
                 }
-                result.setItem(0, itemStack);
-                setRemoteSlot(0, itemStack);
-                serverPlayer.connection.send(new ClientboundContainerSetSlotPacket(containerId, incrementStateId(), 0, itemStack));
-            } else if (!recipes.isEmpty()) {
-                if (selectedRecipeIndex.get() == -1) selectedRecipeIndex.set(0);
+                result.setItem(0, stack);
+                setRemoteSlot(0, stack);
+                syncMultiRecipe(serverPlayer, stack, recipes.stream().map(Recipe::getId).toList());
             }
         });
+    }
+
+    protected void syncMultiRecipe(ServerPlayer player, ItemStack result, List<ResourceLocation> recipes) {
+        player.connection.send(new ClientboundBundlePacket(List.of(
+                new ClientboundContainerSetSlotPacket(containerId, incrementStateId(), 0, result),
+                new MultiRecipeSyncPacketS2C(recipes).toVanillaClientbound()
+        )));
     }
 
     @Override

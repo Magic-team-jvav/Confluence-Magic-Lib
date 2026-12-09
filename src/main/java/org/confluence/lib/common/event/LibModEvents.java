@@ -25,6 +25,7 @@ import org.confluence.lib.network.c2s.GravitationPacketC2S;
 import org.confluence.lib.network.c2s.SwitchEffectEnabledPackedC2S;
 import org.confluence.lib.network.s2c.AttackDamagePacketS2C;
 import org.confluence.lib.network.s2c.BroadcastGravitationRotPacketS2C;
+import org.confluence.lib.network.s2c.MultiRecipeSyncPacketS2C;
 import org.confluence.lib.network.s2c.SetEntityDataPacketS2C;
 import org.confluence.lib.util.WipNotDisplayOutput;
 import org.mesdag.portlib.event.PortEventHandler;
@@ -154,7 +155,8 @@ public final class LibModEvents {
 
                 .registerInGameS2C(AttackDamagePacketS2C.class, AttackDamagePacketS2C.ID, AttackDamagePacketS2C.STREAM_CODEC)
                 .registerInGameS2C(SetEntityDataPacketS2C.class, SetEntityDataPacketS2C.ID, SetEntityDataPacketS2C.STREAM_CODEC)
-                .registerInGameS2C(BroadcastGravitationRotPacketS2C.class, BroadcastGravitationRotPacketS2C.ID, BroadcastGravitationRotPacketS2C.STREAM_CODEC);
+                .registerInGameS2C(BroadcastGravitationRotPacketS2C.class, BroadcastGravitationRotPacketS2C.ID, BroadcastGravitationRotPacketS2C.STREAM_CODEC)
+                .registerInGameS2C(MultiRecipeSyncPacketS2C.class, MultiRecipeSyncPacketS2C.ID, MultiRecipeSyncPacketS2C.STREAM_CODEC);
 
         if (ConfluenceMagicLib.GECKOLIB_LOADED) {
             handler.registerInGameBidirectional(PlayerAttackingStatePacket.class, PlayerAttackingStatePacket.ID, PlayerAttackingStatePacket.STREAM_CODEC);
