@@ -8,8 +8,6 @@ import org.confluence.lib.ConfluenceMagicLib;
 import org.confluence.lib.client.handler.GravitationHandler;
 import org.confluence.lib.network.IPacketS2C;
 
-///
-///
 public record BroadcastGravitationRotPacketS2C(
         int entityId,
         boolean enabled

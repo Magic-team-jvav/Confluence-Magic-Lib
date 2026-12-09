@@ -1,4 +1,4 @@
-package org.confluence.lib.network;
+package org.confluence.lib.network.s2c;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;

@@ -29,11 +29,12 @@ import org.confluence.lib.api.event.NameFixRegisterEvent;
 import org.confluence.lib.common.LibAttributes;
 import org.confluence.lib.common.fluid.FluidBuilder;
 import org.confluence.lib.common.item.GroupItem;
-import org.confluence.lib.network.AttackDamagePacketS2C;
-import org.confluence.lib.network.SetEntityDataPacketS2C;
 import org.confluence.lib.network.c2s.GravitationPacketC2S;
 import org.confluence.lib.network.c2s.SwitchEffectEnabledPackedC2S;
+import org.confluence.lib.network.s2c.AttackDamagePacketS2C;
 import org.confluence.lib.network.s2c.BroadcastGravitationRotPacketS2C;
+import org.confluence.lib.network.s2c.MultiRecipeSyncPacketS2C;
+import org.confluence.lib.network.s2c.SetEntityDataPacketS2C;
 import org.confluence.lib.util.WipNotDisplayOutput;
 
 import java.util.*;
@@ -54,8 +55,10 @@ public final class LibModEvents {
         registrar
                 .playToClient(SetEntityDataPacketS2C.TYPE, SetEntityDataPacketS2C.STREAM_CODEC, SetEntityDataPacketS2C::handle)
                 .playToClient(AttackDamagePacketS2C.TYPE, AttackDamagePacketS2C.STREAM_CODEC, AttackDamagePacketS2C::handle)
-                .playToServer(GravitationPacketC2S.TYPE, GravitationPacketC2S.STREAM_CODEC, GravitationPacketC2S::handle)
                 .playToClient(BroadcastGravitationRotPacketS2C.TYPE, BroadcastGravitationRotPacketS2C.STREAM_CODEC, BroadcastGravitationRotPacketS2C::handle)
+                .playToClient(MultiRecipeSyncPacketS2C.TYPE, MultiRecipeSyncPacketS2C.STREAM_CODEC, MultiRecipeSyncPacketS2C::handle)
+
+                .playToServer(GravitationPacketC2S.TYPE, GravitationPacketC2S.STREAM_CODEC, GravitationPacketC2S::handle)
                 .playToServer(SwitchEffectEnabledPackedC2S.TYPE, SwitchEffectEnabledPackedC2S.STREAM_CODEC, SwitchEffectEnabledPackedC2S::handle)
         ;
 
@@ -94,7 +97,7 @@ public final class LibModEvents {
         LibAttributes.registerAttribute(ConfluenceMagicLib.SOUL_DAMAGE, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.ADDITIONAL_SOUL, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.ARMOR_PENETRATION, event::add);
-    LibAttributes.registerAttribute(ConfluenceMagicLib.ARTIFACT_COOLDOWN_REDUCTION, event::add);
+        LibAttributes.registerAttribute(ConfluenceMagicLib.ARTIFACT_COOLDOWN_REDUCTION, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.PICKUP_RANGE, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.FISHING_POWER, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.MINION_CAPACITY, event::add);
