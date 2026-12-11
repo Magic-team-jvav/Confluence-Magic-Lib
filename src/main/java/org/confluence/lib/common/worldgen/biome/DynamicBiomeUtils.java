@@ -23,6 +23,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import org.confluence.lib.mixed.ILevelChunkSection;
 import org.confluence.lib.mixed.IPalettedContainer;
+import org.confluence.lib.util.LibUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -126,8 +127,9 @@ public final class DynamicBiomeUtils {
     }
 
     public static @Nullable LevelChunkSection getSection(LevelAccessor level, BlockPos pos) {
-        if (level.isOutsideBuildHeight(pos) || !level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4))
+        if (level.isOutsideBuildHeight(pos) || !LibUtils.hasChunkAt(level, pos)) {
             return null;
+        }
         return level.getChunk(pos).getSection(level.getSectionIndex(pos.getY()));
     }
 
