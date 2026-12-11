@@ -8,6 +8,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.confluence.lib.mixed.ILevelChunkSection;
+import org.confluence.lib.util.LibUtils;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -140,7 +141,7 @@ public final class MiniBiome {
                     chunk = serverLevel.getChunkSource().getChunkNow(chunkX, chunkZ);
                     if (chunk == null) continue;
                 } else {
-                    if (!level.hasChunk(chunkX, chunkZ)) continue;
+                    if (!LibUtils.hasChunk(level, chunkX, chunkZ)) continue;
                     chunk = level.getChunk(chunkX, chunkZ);
                 }
                 for (int sy = minY >> 4; sy <= maxY >> 4; sy++) {

@@ -21,6 +21,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -257,20 +258,16 @@ public final class LibUtils {
         return id.withSuffix("_" + uuid.toString().replace("-", ""));
     }
 
-    public static @Nullable ChunkAccess getChunkIfLoaded(ServerChunkCache chunkSource, BlockPos blockPos) {
-        return getChunkIfLoaded(chunkSource, SectionPos.blockToSectionCoord(blockPos.getX()), SectionPos.blockToSectionCoord(blockPos.getZ()));
-    }
-
     public static @Nullable ChunkAccess getChunkIfLoaded(ServerLevel level, BlockPos blockPos) {
-        return getChunkIfLoaded(level.getChunkSource(), blockPos);
-    }
-
-    public static @Nullable ChunkAccess getChunkIfLoaded(ServerChunkCache chunkSource, ChunkPos chunkPos) {
-        return getChunkIfLoaded(chunkSource, chunkPos.x, chunkPos.z);
+        return getChunkIfLoaded(level.getChunkSource(), SectionPos.blockToSectionCoord(blockPos.getX()), SectionPos.blockToSectionCoord(blockPos.getZ()));
     }
 
     public static @Nullable ChunkAccess getChunkIfLoaded(ServerLevel level, ChunkPos chunkPos) {
-        return getChunkIfLoaded(level.getChunkSource(), chunkPos);
+        return getChunkIfLoaded(level.getChunkSource(), chunkPos.x, chunkPos.z);
+    }
+
+    public static @Nullable ChunkAccess getChunkIfLoaded(ServerLevel level, int cx, int cz) {
+        return getChunkIfLoaded(level.getChunkSource(), cx, cz);
     }
 
     /// 较大程度地减小开销，切记要在服务器线程调用！
@@ -282,8 +279,71 @@ public final class LibUtils {
         return null;
     }
 
-    public static @Nullable ChunkAccess getChunkIfLoaded(ServerLevel level, int cx, int cz) {
-        return getChunkIfLoaded(level.getChunkSource(), cx, cz);
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunk(LevelReader level, int cx, int cz) {
+        return level instanceof ServerLevel sl ? getChunkIfLoaded(sl, cx, cz) != null : level.hasChunk(cx, cz);
+    }
+
+    public static boolean hasChunk(ServerLevel level, int cx, int cz) {
+        return getChunkIfLoaded(level, cx, cz) != null;
+    }
+
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunkAt(LevelReader level, int bx, int bz) {
+        return level instanceof ServerLevel sl ? hasChunk(sl, bx, bz) : level.hasChunkAt(bx, bz);
+    }
+
+    public static boolean hasChunkAt(ServerLevel level, int bx, int bz) {
+        return hasChunk(level, SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz));
+    }
+
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunkAt(LevelReader level, BlockPos pos) {
+        return level instanceof ServerLevel sl ? hasChunkAt(sl, pos) : level.hasChunkAt(pos);
+    }
+
+    public static boolean hasChunkAt(ServerLevel level, BlockPos pos) {
+        return hasChunkAt(level, pos.getX(), pos.getZ());
+    }
+
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunksAt(LevelReader level, BlockPos from, BlockPos to) {
+        return level instanceof ServerLevel sl ? hasChunksAt(sl, from, to) : level.hasChunksAt(from, to);
+    }
+
+    public static boolean hasChunksAt(ServerLevel level, BlockPos from, BlockPos to) {
+        return hasChunksAt(level, from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
+    }
+
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunksAt(LevelReader level, int fromBx, int fromBy, int fromBz, int toBx, int toBy, int toBz) {
+        return level instanceof ServerLevel sl ? hasChunksAt(sl, fromBx, fromBy, fromBz, toBx, toBy, toBz) : level.hasChunksAt(fromBx, fromBy, fromBz, toBx, toBy, toBz);
+    }
+
+    public static boolean hasChunksAt(ServerLevel level, int fromBx, int fromBy, int fromBz, int toBx, int toBy, int toBz) {
+        return toBy >= level.getMinBuildHeight() && fromBy < level.getMaxBuildHeight() && hasChunksAt(level, fromBx, fromBz, toBx, toBz);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static boolean hasChunksAt(LevelReader level, int fromBx, int fromBz, int toBx, int toBz) {
+        return level instanceof ServerLevel sl ? hasChunksAt(sl, fromBx, fromBz, toBx, toBz) : level.hasChunksAt(fromBx, fromBz, toBx, toBz);
+    }
+
+    public static boolean hasChunksAt(ServerLevel level, int fromBx, int fromBz, int toBx, int toBz) {
+        int fromCx = SectionPos.blockToSectionCoord(fromBx);
+        int toCx = SectionPos.blockToSectionCoord(toBx);
+        int fromCz = SectionPos.blockToSectionCoord(fromBz);
+        int toCz = SectionPos.blockToSectionCoord(toBz);
+
+        for (int cx = fromCx; cx <= toCx; cx++) {
+            for (int cz = fromCz; cz <= toCz; cz++) {
+                if (!hasChunk(level, cx, cz)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// @return 一个BiomeManager，通过它获得的群系，如果是The Void，则表示该坐标所在区块未加载
