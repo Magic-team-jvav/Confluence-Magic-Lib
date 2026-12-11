@@ -26,7 +26,7 @@ public record MultiRecipeSyncPacketS2C(List<ResourceLocation> recipes) implement
 
     @Override
     public ResourceLocation identifier() {
-        return null;
+        return ID;
     }
 
     public interface Setter {
