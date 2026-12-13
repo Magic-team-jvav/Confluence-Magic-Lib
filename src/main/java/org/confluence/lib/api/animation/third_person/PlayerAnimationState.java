@@ -9,12 +9,20 @@ import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.core.animation.AnimationState;
 
 public class PlayerAnimationState extends AnimationState<PlayerGeoAnimatable> {
+    /// 攻击请求超过该 tick 数仍未被消费就丢弃，避免玩家未被渲染（被剔除/第一人称）时延迟播放
+    private static final int ATTACK_REQUEST_TIMEOUT = 5;
+
     private float limbSwing;
     private float limbSwingAmount;
     private boolean isMoving;
     private float partialTick;
 
+    /// 攻击动作序列是否正在播放，由 {@link AddPlayerGeoModelEvent.PlayerAnimationStateHandler} 维护
     public boolean isAttacking;
+
+    /// 是否收到了一次待播放的攻击请求
+    private boolean attackRequested;
+    private int attackRequestTick;
 
     public ModelPropertiesCallback headCallback = PlayerAnimationState::allStack;
     public ModelPropertiesCallback torsoCallback = PlayerAnimationState::scaleStack;
@@ -49,10 +57,32 @@ public class PlayerAnimationState extends AnimationState<PlayerGeoAnimatable> {
         super(animatable, 0, 0, 0, false);
     }
 
+    /// 请求播放一次攻击动画，由 {@link AddPlayerGeoModelEvent.PlayerAnimationStateHandler} 在渲染时消费
+    public void requestAttack() {
+        this.attackRequested = true;
+        this.attackRequestTick = getAnimatable().player.tickCount;
+    }
+
+    /// 消费一次待播放的攻击请求，没有请求时返回 false
+    public boolean consumeAttackRequest() {
+        if (!attackRequested) return false;
+        attackRequested = false;
+        return true;
+    }
+
+    /// 清空攻击状态。切换武器（动画组）后，上一次的动画进度与未消费的请求都不应残留
+    public void resetAttack() {
+        this.isAttacking = false;
+        this.attackRequested = false;
+    }
+
     public void update(float partialTick) {
         this.partialTick = partialTick;
         this.isMoving = false;
         AbstractClientPlayer player = getAnimatable().player;
+        if (attackRequested && player.tickCount - attackRequestTick > ATTACK_REQUEST_TIMEOUT) {
+            attackRequested = false;
+        }
         Vec3 velocity = player.getDeltaMovement();
         if ((Math.abs(velocity.x) + Math.abs(velocity.z)) * 0.5 > 0) {
             boolean shouldSit = player.isPassenger() && player.getVehicle() != null;

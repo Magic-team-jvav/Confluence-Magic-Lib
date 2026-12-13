@@ -22,7 +22,7 @@ public record PlayerAttackingStatePacket(int playerId) implements IPortPacket {
         if (player instanceof ServerPlayer sp) {
             sp.serverLevel().getChunkSource().broadcast(sp, toVanillaClientbound());
         } else if (player instanceof Player) {
-            ((ILibAbstractClientPlayer) player).confluence$getAnimatable().state.isAttacking = true;
+            ((ILibAbstractClientPlayer) player).confluence$getAnimatable().state.requestAttack();
         }
     }
 
@@ -31,10 +31,10 @@ public record PlayerAttackingStatePacket(int playerId) implements IPortPacket {
         return ID;
     }
 
-    public static void sendToServer(Player player, boolean isFirstPerson) {
-        if (!isFirstPerson) {
-            ((ILibAbstractClientPlayer) player).confluence$getAnimatable().state.isAttacking = true;
-        }
+    /// 本地玩家立即进入攻击动画，同时通知服务端转发给其他观察者。
+    /// 第一人称现在也由同一套动画驱动手部，所以不能再跳过本地状态。
+    public static void sendToServer(Player player) {
+        ((ILibAbstractClientPlayer) player).confluence$getAnimatable().state.requestAttack();
         PortPacketDistributor.sendToServer(new PlayerAttackingStatePacket(player.getId()));
     }
 }
