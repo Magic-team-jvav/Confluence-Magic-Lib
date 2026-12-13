@@ -23,6 +23,7 @@ import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.confluence.lib.ConfluenceMagicLib;
+import org.confluence.lib.api.animation.first_person.use_third_person_animation.PlayerGeoFirstPersonHand;
 import org.confluence.lib.api.animation.third_person.PlayerAttackingStatePacket;
 import org.confluence.lib.api.animation.third_person.PlayerGeoAnimatable;
 import org.confluence.lib.api.event.OnGatherEffectScreenTooltipsEvent;
@@ -101,7 +102,15 @@ public final class LibClientGameEvents {
         if (ConfluenceMagicLib.GECKOLIB_LOADED && event.isAttack()) {
             Minecraft minecraft = Minecraft.getInstance();
             LocalPlayer player = Objects.requireNonNull(minecraft.player);
-            PlayerAttackingStatePacket.sendToServer(player, minecraft.options.getCameraType().isFirstPerson());
+            PlayerAttackingStatePacket.sendToServer(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void renderHand(RenderHandEvent event) {
+        /// 第三人称玩家动画组启用第一人称后，由烘焙骨骼接管主手/副手渲染
+        if (ConfluenceMagicLib.GECKOLIB_LOADED && PlayerGeoFirstPersonHand.renderHand(event)) {
+            event.setCanceled(true);
         }
     }
 
