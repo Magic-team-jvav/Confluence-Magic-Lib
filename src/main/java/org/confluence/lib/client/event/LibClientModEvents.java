@@ -13,36 +13,36 @@ import org.confluence.lib.api.animation.third_person.PlayerGeoAnimatable;
 import org.confluence.lib.client.particle.CrossDustParticle;
 import org.confluence.lib.client.render.item.GroupItemExtension;
 import org.confluence.lib.common.item.GroupItem;
+import org.mesdag.portlib.event.PortEventBusSubscriber;
 import org.mesdag.portlib.event.PortEventHandler;
+import org.mesdag.portlib.event.PortSubscribeEvent;
 import org.mesdag.portlib.event.client.extensions.common.PortRegisterClientExtensionsEvent;
+import org.mesdag.portlib.wrapper.PortEnvironment;
 
 import java.util.concurrent.CompletableFuture;
 
+@PortEventBusSubscriber(value = PortEnvironment.CLIENT)
 public final class LibClientModEvents {
-    public static void init() {
-        PortEventHandler.addListener(LibClientModEvents::registerParticleProviders);
-        PortEventHandler.addListener(LibClientModEvents::registerClientExtensions);
-        PortEventHandler.addListener(LibClientModEvents::fmlClientSetup);
-        PortEventHandler.addListener(LibClientModEvents::registerClientReloadListeners);
-        PortEventHandler.addListener(LibClientModEvents::registerItemDecorations);
-    }
-
+    @PortSubscribeEvent
     private static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ConfluenceMagicLib.CROSS_DUST_PARTICLE.get(), CrossDustParticle.Provider::new);
     }
 
+    @PortSubscribeEvent
     private static void registerClientExtensions(PortRegisterClientExtensionsEvent event) {
         if (LibStartupConfig.itemGroups()) {
             event.registerItem(GroupItemExtension.INSTANCE, GroupItem.getInstance());
         }
     }
 
+    @PortSubscribeEvent
     private static void fmlClientSetup(FMLClientSetupEvent event) {
         if (ConfluenceMagicLib.GECKOLIB_LOADED) {
             event.enqueueWork(() -> PortEventHandler.postEvent(new AddPlayerGeoModelEvent()));
         }
     }
 
+    @PortSubscribeEvent
     private static void registerClientReloadListeners(RegisterClientReloadListenersEvent event) {
         if (ConfluenceMagicLib.GECKOLIB_LOADED) {
             event.registerReloadListener((pb, rm, pp, rp, be, ge) -> CompletableFuture.runAsync(() -> {
@@ -53,6 +53,7 @@ public final class LibClientModEvents {
         }
     }
 
+    @PortSubscribeEvent
     public static void registerItemDecorations(RegisterItemDecorationsEvent event) {
         if (LibStartupConfig.itemGroups()) {
             ResourceLocation plus = ConfluenceMagicLib.asResource("plus");

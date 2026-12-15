@@ -33,27 +33,20 @@ import org.confluence.lib.common.LibTags;
 import org.confluence.lib.common.component.ModRarity;
 import org.confluence.lib.mixed.ILibMobEffectInstance;
 import org.confluence.lib.util.LibClientUtils;
+import org.mesdag.portlib.event.PortEventBusSubscriber;
 import org.mesdag.portlib.event.PortEventHandler;
 import org.mesdag.portlib.event.PortEventPriority;
+import org.mesdag.portlib.event.PortSubscribeEvent;
 import org.mesdag.portlib.event.client.PortGatherEffectScreenTooltipsEvent;
+import org.mesdag.portlib.wrapper.PortEnvironment;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+@PortEventBusSubscriber(value = PortEnvironment.CLIENT)
 public final class LibClientGameEvents {
-    public static void init() {
-        PortEventHandler.addListener(LibClientGameEvents::clientTick$Pre);
-        PortEventHandler.addListener(PortEventPriority.HIGHEST, LibClientGameEvents::renderTooltip$GatherComponents$Highest);
-        PortEventHandler.addListener(LibClientGameEvents::gatherEffectScreenTooltips);
-        PortEventHandler.addListener(LibClientGameEvents::movementInputUpdate);
-        PortEventHandler.addListener(LibClientGameEvents::playerTick$Pre);
-        PortEventHandler.addListener(LibClientGameEvents::clientPlayerNetwork$LoggingOut);
-        PortEventHandler.addListener(LibClientGameEvents::viewport$ComputeCameraAngles);
-        PortEventHandler.addListener(LibClientGameEvents::input$InteractionKeyMappingTriggered);
-        PortEventHandler.addListener(LibClientGameEvents::renderHand);
-    }
-
+    @PortSubscribeEvent
     private static void clientTick$Pre(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
         ExpertColorAnimation.INSTANCE.updateColor();
@@ -65,6 +58,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent(priority = PortEventPriority.HIGHEST)
     private static void renderTooltip$GatherComponents$Highest(RenderTooltipEvent.GatherComponents event) {
         ItemStack stack = event.getItemStack();
         if (stack.isEmpty()) return;
@@ -84,6 +78,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void gatherEffectScreenTooltips(PortGatherEffectScreenTooltipsEvent event) {
         MobEffect effect = event.getEffectInstance().getEffect();
         ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
@@ -103,6 +98,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void movementInputUpdate(MovementInputUpdateEvent event) {
         LocalPlayer player = (LocalPlayer) event.getEntity();
         MobEffectInstance effect = player.getEffect(LibEffects.GRAVITATION.get());
@@ -119,6 +115,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void playerTick$Pre(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
         if (event.player.isLocalPlayer()) {
@@ -126,6 +123,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void clientPlayerNetwork$LoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         GravitationHandler.reset();
         CameraAnimation.clear();
@@ -134,6 +132,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void viewport$ComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         CameraAnimation.apply(event);
         if (GravitationHandler.isShouldRot()) {
@@ -141,6 +140,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void input$InteractionKeyMappingTriggered(InputEvent.InteractionKeyMappingTriggered event) {
         if (ConfluenceMagicLib.GECKOLIB_LOADED && event.isAttack()) {
             Minecraft minecraft = Minecraft.getInstance();
@@ -149,6 +149,7 @@ public final class LibClientGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void renderHand(RenderHandEvent event) {
         /// 第三人称玩家动画组启用第一人称后，由烘焙骨骼接管主手/副手渲染
         if (ConfluenceMagicLib.GECKOLIB_LOADED && PlayerGeoFirstPersonHand.renderHand(event)) {

@@ -28,7 +28,6 @@ import net.minecraftforge.event.level.ChunkWatchEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
-
 import org.confluence.lib.ConfluenceMagicLib;
 import org.confluence.lib.LibStartupConfig;
 import org.confluence.lib.api.event.PlayerNaturalHealEvent;
@@ -49,8 +48,10 @@ import org.confluence.lib.util.DelayTaskHolder;
 import org.confluence.lib.util.LibUtils;
 import org.confluence.lib.util.NaturalSpawnerUtils;
 import org.jetbrains.annotations.Nullable;
+import org.mesdag.portlib.event.PortEventBusSubscriber;
 import org.mesdag.portlib.event.PortEventHandler;
 import org.mesdag.portlib.event.PortEventPriority;
+import org.mesdag.portlib.event.PortSubscribeEvent;
 import org.mesdag.portlib.event.entity.PortEntityInvulnerabilityCheckEvent;
 import org.mesdag.portlib.event.entity.living.PortEffectParticleModificationEvent;
 import org.mesdag.portlib.event.entity.living.PortLivingDamageEvent;
@@ -60,44 +61,15 @@ import org.mesdag.portlib.event.tick.PortEntityTickEvent;
 import org.mesdag.portlib.network.PortPacketDistributor;
 import org.mesdag.portlib.wrapper.common.damagesource.PortDamageContainer;
 
+@PortEventBusSubscriber
 public final class LibGameEvents {
-    public static void init() {
-        PortEventHandler.addListener(LibGameEvents::entityAttributeModification);
-        PortEventHandler.addListener(LibGameEvents::spawnClusterSize);
-        PortEventHandler.addListener(LibGameEvents::livingDrops);
-        PortEventHandler.addListener(LibGameEvents::playerNaturalHeal);
-        PortEventHandler.addListener(LibGameEvents::playerStartTracking);
-        PortEventHandler.addListener(LibGameEvents::serverStarting);
-        PortEventHandler.addListener(LibGameEvents::serverTick);
-        PortEventHandler.addListener(LibGameEvents::serverStopped);
-        PortEventHandler.addListener(LibGameEvents::chunkLoaded);
-        PortEventHandler.addListener(LibGameEvents::chunkUnloaded);
-        PortEventHandler.addListener(LibGameEvents::chunkWatch);
-        PortEventHandler.addListener(LibGameEvents::chunkUnwatch);
-        PortEventHandler.addListener(LibGameEvents::playerLoggedOut);
-        PortEventHandler.addListener(LibGameEvents::playerCloned);
-        PortEventHandler.addListener(LibGameEvents::levelUnloaded);
-        PortEventHandler.addListener(LibGameEvents::playerLoggedIn);
-        PortEventHandler.addListener(LibGameEvents::livingDeath);
-        PortEventHandler.addListener(PortEventPriority.HIGH, true, LibGameEvents::itemStackedOnOther);
-        PortEventHandler.addListener(PortEventPriority.HIGHEST, LibGameEvents::entityTickPre);
-        PortEventHandler.addListener(PortEventPriority.HIGHEST, LibGameEvents::livingEquipmentChange);
-        PortEventHandler.addListener(PortEventPriority.HIGHEST, LibGameEvents::livingSwapItemsHands);
-        PortEventHandler.addListener(PortEventPriority.LOWEST, LibGameEvents::livingDamage$Post);
-        PortEventHandler.addListener(PortEventPriority.LOWEST, LibGameEvents::livingDamage$Pre);
-        PortEventHandler.addListener(LibGameEvents::entityInvulnerabilityCheck);
-        PortEventHandler.addListener(LibGameEvents::livingSoulOverdraft);
-        PortEventHandler.addListener(LibGameEvents::entityJoinLevel);
-        PortEventHandler.addListener(LibGameEvents::livingChangeTarget);
-        PortEventHandler.addListener(LibGameEvents::playerTick);
-        PortEventHandler.addListener(LibGameEvents::effectParticleModification);
-    }
-
+    @PortSubscribeEvent
     private static void entityAttributeModification(EntityAttributeModificationEvent event) {
         event.add(EntityType.PLAYER, ConfluenceMagicLib.MOB_SPAWN_SPEED_MULTIPLIER.get());
         event.add(EntityType.PLAYER, ConfluenceMagicLib.MOB_SPAWN_COUNT_MULTIPLIER.get());
     }
 
+    @PortSubscribeEvent
     private static void spawnClusterSize(LivingPackSizeEvent event) {
         LivingEntity mob = event.getEntity();
         NaturalSpawnerUtils.ChunkSpawnData data = NaturalSpawnerUtils.getChunkSpawnData(mob.level().dimension(), mob.chunkPosition());
@@ -106,32 +78,38 @@ public final class LibGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void livingDrops(LivingDropsEvent event) {
         if (event.getEntity().getTags().contains(LibUtils.NO_DROPS_TAG)) event.setCanceled(true);
     }
 
+    @PortSubscribeEvent
     private static void playerNaturalHeal(PlayerNaturalHealEvent event) {
         if (event.getEntity().getActiveEffects().stream().anyMatch(instance -> instance.getCures().contains(LibUtils.DENY_HEAL))) {
             event.setCanceled(true);
         }
     }
 
+    @PortSubscribeEvent
     private static void playerStartTracking(PlayerEvent.StartTracking event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer && event.getTarget() instanceof ILibExtraSyncedData<?> extraSyncedData) {
             PortPacketDistributor.sendToPlayer(serverPlayer, new SetEntityDataPacketS2C(extraSyncedData.confluence$self().getId(), extraSyncedData.confluence$getAllEntries()));
         }
     }
 
+    @PortSubscribeEvent
     private static void serverStarting(ServerStartingEvent event) {
         NaturalSpawnerUtils.init(event.getServer());
     }
 
+    @PortSubscribeEvent
     private static void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         NaturalSpawnerUtils.update(event.getServer());
         for (ServerLevel level : event.getServer().getAllLevels()) DynamicBiomeUtils.tick(level);
     }
 
+    @PortSubscribeEvent
     private static void chunkLoaded(ChunkEvent.Load event) {
         MiniBiome.invalidate(event.getLevel());
         if (!(event.getLevel() instanceof ServerLevel level) || !DynamicBiomeUtils.isEnabled())
@@ -141,42 +119,51 @@ public final class LibGameEvents {
         level.getServer().execute(() -> DynamicBiomeUtils.markLoaded(level, pos.x, pos.z));
     }
 
+    @PortSubscribeEvent
     private static void chunkUnloaded(ChunkEvent.Unload event) {
         MiniBiome.invalidate(event.getLevel());
     }
 
+    @PortSubscribeEvent
     private static void chunkWatch(ChunkWatchEvent.Watch event) {
         if (DynamicBiomeUtils.isEnabled())
             DynamicBiomeUtils.watch(event.getLevel(), event.getPlayer(), event.getPos());
     }
 
+    @PortSubscribeEvent
     private static void chunkUnwatch(ChunkWatchEvent.UnWatch event) {
         DynamicBiomeUtils.unwatch(event.getLevel(), event.getPlayer(), event.getPos());
     }
 
+    @PortSubscribeEvent
     private static void playerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player)
             DynamicBiomeUtils.forgetPlayer(player);
     }
 
-    private static void playerCloned(PlayerEvent.Clone event) {
+    @PortSubscribeEvent
+    private static void player$Clone(PlayerEvent.Clone event) {
         if (event.getOriginal() instanceof ServerPlayer player)
             DynamicBiomeUtils.forgetPlayer(player);
     }
 
+    @PortSubscribeEvent
     private static void levelUnloaded(LevelEvent.Unload event) {
         MiniBiome.invalidate(event.getLevel());
         if (event.getLevel() instanceof ServerLevel level) DynamicBiomeUtils.unload(level);
     }
 
+    @PortSubscribeEvent
     private static void serverStopped(ServerStoppedEvent event) {
         DynamicBiomeUtils.clear();
         NaturalSpawnerUtils.clear();
         IGlobalData.clearAll();
     }
 
+    @PortSubscribeEvent
     private static void playerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {LibStartupConfig.checkIfSomeoneHasViolatedEULA(event.getEntity());}
 
+    @PortSubscribeEvent
     private static void livingDeath(LivingDeathEvent event) {
         LivingEntity livingEntity = event.getEntity();
         DelayTaskHolder holder = livingEntity.getExistingDataOrNull(ConfluenceMagicLib.DELAY_TASK_HOLDER);
@@ -185,7 +172,8 @@ public final class LibGameEvents {
         }
     }
 
-    private static void itemStackedOnOther(PortItemStackedOnOtherEvent event) {
+    @PortSubscribeEvent(priority = PortEventPriority.HIGH, receiveCanceled = true)
+    private static void itemStackedOnOther$High$ReceiveCanceled(PortItemStackedOnOtherEvent event) {
         if (event.getClickAction() != ClickAction.SECONDARY) return;
         ItemStack carried = event.getCarriedItem();
         ItemStack onSlot = event.getStackedOnItem();
@@ -199,7 +187,8 @@ public final class LibGameEvents {
         }
     }
 
-    private static void entityTickPre(PortEntityTickEvent.Pre event) {
+    @PortSubscribeEvent(priority = PortEventPriority.HIGHEST)
+    private static void entityTick$Pre$Highest(PortEntityTickEvent.Pre event) {
         Entity entity = event.getEntity();
         if (entity instanceof LivingEntity livingEntity && livingEntity.isAlive()) {
             DelayTaskHolder holder = livingEntity.getExistingDataOrNull(ConfluenceMagicLib.DELAY_TASK_HOLDER);
@@ -207,7 +196,8 @@ public final class LibGameEvents {
         }
     }
 
-    private static void livingEquipmentChange(LivingEquipmentChangeEvent event) {
+    @PortSubscribeEvent(priority = PortEventPriority.HIGHEST)
+    private static void livingEquipmentChange$Highest(LivingEquipmentChangeEvent event) {
         LivingEntity livingEntity = event.getEntity();
         EquipmentSlot slot = event.getSlot();
         if (livingEntity.isAlive()) {
@@ -218,7 +208,8 @@ public final class LibGameEvents {
         }
     }
 
-    private static void livingSwapItemsHands(LivingSwapItemsEvent.Hands event) {
+    @PortSubscribeEvent(priority = PortEventPriority.HIGHEST)
+    private static void livingSwapItemsHands$Highest(LivingSwapItemsEvent.Hands event) {
         LivingEntity livingEntity = event.getEntity();
         if (livingEntity.isAlive()) {
             DelayTaskHolder holder = livingEntity.getExistingDataOrNull(ConfluenceMagicLib.DELAY_TASK_HOLDER);
@@ -235,13 +226,15 @@ public final class LibGameEvents {
         }
     }
 
-    private static void livingDamage$Post(PortLivingDamageEvent.Post event) {
+    @PortSubscribeEvent(priority = PortEventPriority.LOWEST)
+    private static void livingDamage$Post$Lowest(PortLivingDamageEvent.Post event) {
         if (event.getSource().getEntity() instanceof ServerPlayer player) {
             AttackDamagePacketS2C.sendToClient(player, event.getNewDamage());
         }
     }
 
-    private static void livingDamage$Pre(PortLivingDamageEvent.Pre event) {
+    @PortSubscribeEvent(priority = PortEventPriority.LOWEST)
+    private static void livingDamage$Pre$Lowest(PortLivingDamageEvent.Pre event) {
         float amount = event.getNewDamage();
         if (amount <= 0.0F) return;
         LivingEntity victim = event.getEntity();
@@ -257,6 +250,7 @@ public final class LibGameEvents {
         event.setNewDamage(amount);
     }
 
+    @PortSubscribeEvent
     private static void entityInvulnerabilityCheck(PortEntityInvulnerabilityCheckEvent event) {
         if (event.isInvulnerable()) return;
         DamageSource source = event.getSource();
@@ -267,6 +261,7 @@ public final class LibGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void livingSoulOverdraft(PortLivingIncomingDamageEvent event) {
         if (event.getSource().is(LibTags.DamageTypes.SOUL_OVERDRAFT)) {
             event.addReductionModifier(PortDamageContainer.PortReduction.ABSORPTION, (container, reduction) -> 0.0F);
@@ -274,12 +269,14 @@ public final class LibGameEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void entityJoinLevel(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof AbstractArrow arrow && arrow.getOwner() instanceof LivingEntity living) {
             LibAttributes.applyToArrow(living, arrow);
         }
     }
 
+    @PortSubscribeEvent
     private static void livingChangeTarget(LivingChangeTargetEvent event) {
         LivingEntity self = event.getEntity();
         if (!(self instanceof Enemy) || !(event.getNewTarget() instanceof Player playerO))
@@ -301,11 +298,13 @@ public final class LibGameEvents {
                 });
     }
 
-    private static void playerTick(TickEvent.PlayerTickEvent event) {
+    @PortSubscribeEvent
+    private static void playerTick$Post(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         LibAttributes.applyPickupRange(event.player);
     }
 
+    @PortSubscribeEvent
     private static void effectParticleModification(PortEffectParticleModificationEvent event) {
         if (event.isVisible() && !ILibMobEffectInstance.of(event.getEffect()).confluence$isEnabled()) {
             event.setVisible(false);

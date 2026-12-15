@@ -28,26 +28,23 @@ import org.confluence.lib.network.s2c.BroadcastGravitationRotPacketS2C;
 import org.confluence.lib.network.s2c.MultiRecipeSyncPacketS2C;
 import org.confluence.lib.network.s2c.SetEntityDataPacketS2C;
 import org.confluence.lib.util.WipNotDisplayOutput;
+import org.mesdag.portlib.event.PortEventBusSubscriber;
 import org.mesdag.portlib.event.PortEventHandler;
 import org.mesdag.portlib.event.PortEventPriority;
+import org.mesdag.portlib.event.PortSubscribeEvent;
 import org.mesdag.portlib.event.network.PortRegisterPayloadHandlersEvent;
 import org.mesdag.portlib.event.other.PortBuildCreativeModeTabContentsEvent;
 import org.mesdag.portlib.network.PortPayloadHandler;
 
 import java.util.*;
 
+@PortEventBusSubscriber
 public final class LibModEvents {
-    public static void init() {
-        PortEventHandler.addListener(PortEventPriority.LOWEST, LibModEvents::register);
-        PortEventHandler.addListener(LibModEvents::entityAttributeModification);
-        PortEventHandler.addListener(PortEventPriority.LOWEST, LibModEvents::buildCreativeModeTabContents);
-        PortEventHandler.addListener(LibModEvents::registerPayloadHandlers);
-    }
-
     private static Map<ResourceLocation, ResourceLocation> blockWithItem;
 
+    @PortSubscribeEvent(priority = PortEventPriority.LOWEST)
     @SuppressWarnings("UnstableApiUsage")
-    private static void register(RegisterEvent event) {
+    private static void register$Lowest(RegisterEvent event) {
         FluidBuilder.register(event);
         ResourceKey<? extends Registry<?>> registryKey = event.getRegistryKey();
         if (Registries.ATTRIBUTE.equals(registryKey)) {
@@ -66,6 +63,7 @@ public final class LibModEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void entityAttributeModification(EntityAttributeModificationEvent event) {
         LibAttributes.registerAttribute(ConfluenceMagicLib.CRITICAL_CHANCE, event::add);
         LibAttributes.registerAttribute(ConfluenceMagicLib.RANGED_VELOCITY, event::add);
@@ -89,7 +87,8 @@ public final class LibModEvents {
         LibAttributes.registerAttribute(ConfluenceMagicLib.VOID_EROSION_DELTA, event::add);
     }
 
-    private static void buildCreativeModeTabContents(PortBuildCreativeModeTabContentsEvent event) {
+    @PortSubscribeEvent(priority = PortEventPriority.LOWEST)
+    private static void buildCreativeModeTabContents$Lowest(PortBuildCreativeModeTabContentsEvent event) {
         ResourceKey<CreativeModeTab> tabKey = event.getTabKey();
         if (LibStartupConfig.itemGroups()) {
             CustomGroupItemIconEvent.post();
@@ -147,6 +146,7 @@ public final class LibModEvents {
         }
     }
 
+    @PortSubscribeEvent
     private static void registerPayloadHandlers(PortRegisterPayloadHandlersEvent event) {
         PortPayloadHandler handler = event.registrar("1");
         handler

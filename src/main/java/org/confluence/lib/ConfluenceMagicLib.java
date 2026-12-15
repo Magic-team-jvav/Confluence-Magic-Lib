@@ -17,8 +17,6 @@ import org.confluence.lib.common.LibEffects;
 import org.confluence.lib.common.component.ModRarity;
 import org.confluence.lib.common.component.NbtComponent;
 import org.confluence.lib.common.component.ToolMode;
-import org.confluence.lib.common.event.LibGameEvents;
-import org.confluence.lib.common.event.LibModEvents;
 import org.confluence.lib.common.item.GroupItem;
 import org.confluence.lib.common.loot.CraftingLootItemCondition;
 import org.confluence.lib.common.particle.CrossDustParticleOptions;
@@ -29,6 +27,7 @@ import org.confluence.lib.util.DelayTaskHolder;
 import org.confluence.lib.util.LibUtils;
 import org.mesdag.portlib.attachment.PortAttachmentType;
 import org.mesdag.portlib.component.PortDataComponentType;
+import org.mesdag.portlib.event.PortEventHooks;
 import org.mesdag.portlib.registries.*;
 import org.mesdag.portlib.wrapper.common.PortPercentageAttribute;
 import org.mesdag.portlib.wrapper.common.crafting.PortIngredientType;
@@ -106,12 +105,11 @@ public final class ConfluenceMagicLib {
     public static final PortRegistryEntry<LootItemConditionType, LootItemConditionType> CRAFTING_LOOT_ITEM_CONDITION = LOOT_ITEM_CONDITION_TYPES.register("crafting", () -> new LootItemConditionType(CraftingLootItemCondition.SERIALIZER));
 
     public ConfluenceMagicLib(FMLJavaModLoadingContext context) {
+        PortEventHooks.autoSubscribe(this);
         LibStartupConfig.register();
 
         LibEffects.EFFECTS.register(context.getModEventBus());
 
-        LibModEvents.init();
-        LibGameEvents.init();
         if (LibUtils.isPhysicalClient()) {
             LibClientModEvents.init();
             LibClientGameEvents.init();
