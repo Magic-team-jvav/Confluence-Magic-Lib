@@ -11,8 +11,6 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.confluence.lib.client.LibKeyBindings;
-import org.confluence.lib.client.event.LibClientGameEvents;
-import org.confluence.lib.client.event.LibClientModEvents;
 import org.confluence.lib.common.LibEffects;
 import org.confluence.lib.common.component.ModRarity;
 import org.confluence.lib.common.component.NbtComponent;
@@ -111,8 +109,6 @@ public final class ConfluenceMagicLib {
         LibEffects.EFFECTS.register(context.getModEventBus());
 
         if (LibUtils.isPhysicalClient()) {
-            LibClientModEvents.init();
-            LibClientGameEvents.init();
             LibKeyBindings.init();
         }
     }
