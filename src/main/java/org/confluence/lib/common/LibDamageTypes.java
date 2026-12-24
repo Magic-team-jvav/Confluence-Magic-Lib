@@ -65,7 +65,7 @@ public final class LibDamageTypes {
     public static void bootstrap(BootstapContext<DamageType> context) {
         damageType(context, ACID_VENOM, "acid_venom", DamageScaling.ALWAYS, 10);
         damageType(context, BOULDER, "boulder", DamageScaling.ALWAYS, 5);
-        damageType(context, CURSED_INFERNO, "cursed_inferno", DamageScaling.ALWAYS, 10, DamageEffects.BURNING);
+        damageType(context, CURSED_INFERNO, "cursed_inferno", DamageScaling.ALWAYS, 0.1F, DamageEffects.BURNING);
         damageType(context, DARKNESS, "darkness", DamageScaling.ALWAYS, 20);
         damageType(context, DUNGEON_GUARDIAN, "dungeon_guardian", DamageScaling.ALWAYS, 0.1F);
         damageType(context, FALLING_STAR, "falling_star", DamageScaling.ALWAYS, 10);
