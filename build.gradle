@@ -208,11 +208,3 @@ tasks.register('runLangMerger', JavaExec) {
     mainClass = 'org.confluence.lib.util.lang.LangMerger'
     args "../"
 }
-
-tasks.register('runLangDistinctor', JavaExec) {
-    group = 'mod development/internal'
-    description = 'Language Distinctor'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'org.confluence.lib.util.lang.LangDistinctor'
-    args "../"
-}
