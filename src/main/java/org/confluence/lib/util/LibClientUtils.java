@@ -12,12 +12,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.fml.ModContainer;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.confluence.lib.common.item.IFunctionCouldEnable;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
-import org.mesdag.portlib.client.gui.PortConfigurationScreen;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -151,17 +147,5 @@ public final class LibClientUtils {
 
     public static MutableComponent keyMappingComponent(KeyMapping keyMapping, ChatFormatting color) {
         return MutableComponent.create(keyMapping.getTranslatedKeyMessage().getContents()).withStyle(color);
-    }
-
-    @Deprecated(since = "1.2.16", forRemoval = true)
-    @ApiStatus.ScheduledForRemoval(inVersion = "1.3.0")
-    public static void registerConfigScreen(FMLJavaModLoadingContext context) {
-        PortConfigurationScreen.registerExtensionPoint(context);
-    }
-
-    @Deprecated(since = "1.2.16", forRemoval = true)
-    @ApiStatus.ScheduledForRemoval(inVersion = "1.3.0")
-    public static void registerConfigScreen(ModContainer container) {
-        PortConfigurationScreen.registerExtensionPoint(container);
     }
 }
