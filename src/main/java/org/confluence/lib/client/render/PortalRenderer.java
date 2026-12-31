@@ -13,10 +13,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
 import net.minecraft.Util;
-import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.PrioritizeChunkUpdates;
+import net.minecraft.client.*;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.player.LocalPlayer;
@@ -64,6 +61,7 @@ import java.util.Set;
 import java.util.SortedSet;
 
 public class PortalRenderer {
+    private static final int MAX_PORTAL_LAYERS = 5;
     private static final int PORTAL_ELLIPSE_SEGMENTS = 64;
     private static final Set<Integer> PORTAL_GUARD_LOGGED = new HashSet<>();
     private static final Set<Integer> PORTAL_CAMERA_CORRECTED_LOGGED = new HashSet<>();
@@ -88,14 +86,22 @@ public class PortalRenderer {
     /// 门坐标系和门变换在构造 / setDestinationPortal 时缓存，渲染时不再读实体姿态。
     private @Nullable Vec3 cachedSourcePortalCenter;
     private @Nullable Vec3 cachedDestinationPortalCenter;
+    private final Matrix4f renderedView = new Matrix4f();
+    private final Matrix4f renderedProjection = new Matrix4f();
+    private final Quaternionf renderedRotation = new Quaternionf();
     private final Matrix4f cachedPortalTransform = new Matrix4f();
     private boolean hasPortalTransform;
     private ClientLevel level;
     private @Nullable TextureTarget portalTarget;
+    private @Nullable TextureTarget nestedTarget;
 
     /// 门被移除/替换或切换维度时释放独立渲染资源。不能复用 setLevel(null)：
     /// 那会把全局 EntityRenderDispatcher 的 level 设为 null，影响主世界渲染。
     public void dispose() {
+        if (nestedTarget != null) {
+            nestedTarget.destroyBuffers();
+            this.nestedTarget = null;
+        }
         if (this.portalTarget != null) {
             this.portalTarget.destroyBuffers();
             this.portalTarget = null;
@@ -109,7 +115,6 @@ public class PortalRenderer {
             this.sectionRenderDispatcher = null;
         }
         this.globalBlockEntities.clear();
-        this.sectionOcclusionGraph.waitAndReset(null);
         this.visibleSections.clear();
         this.destinationPortal = null;
         this.hasPortalTransform = false;
@@ -126,20 +131,17 @@ public class PortalRenderer {
     private double yTransparentOld;
     private double zTransparentOld;
     private final Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress = new Long2ObjectOpenHashMap<>();
-    private final SectionOcclusionGraph sectionOcclusionGraph = new SectionOcclusionGraph();
     private final ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections = new ObjectArrayList<>(10000);
     private final Set<BlockEntity> globalBlockEntities = Sets.newHashSet();
     private @Nullable ViewArea viewArea;
     private @Nullable SectionRenderDispatcher sectionRenderDispatcher;
+    private @Nullable Vec3 renderedEye;
+    private long nextRefresh;
+    private long lastRateQuery;
+    private long refreshInterval;
     private int lastViewDistance = -1;
-    private int lastCameraSectionX = Integer.MIN_VALUE;
-    private int lastCameraSectionY = Integer.MIN_VALUE;
-    private int lastCameraSectionZ = Integer.MIN_VALUE;
-    private double prevCamX = Double.MIN_VALUE;
-    private double prevCamY = Double.MIN_VALUE;
-    private double prevCamZ = Double.MIN_VALUE;
-    private double prevCamRotX = Double.MIN_VALUE;
-    private double prevCamRotY = Double.MIN_VALUE;
+    private int lastExitSectionX = Integer.MIN_VALUE;
+    private int lastExitSectionZ = Integer.MIN_VALUE;
 
     public PortalRenderer(Entity portal) {
         this.minecraft = Minecraft.getInstance();
@@ -160,9 +162,8 @@ public class PortalRenderer {
     }
 
     public void setLevel(ClientLevel level) {
-        this.lastCameraSectionX = Integer.MIN_VALUE;
-        this.lastCameraSectionY = Integer.MIN_VALUE;
-        this.lastCameraSectionZ = Integer.MIN_VALUE;
+        this.lastExitSectionX = Integer.MIN_VALUE;
+        this.lastExitSectionZ = Integer.MIN_VALUE;
         minecraft.getEntityRenderDispatcher().setLevel(level);
         this.level = level;
         if (level != null) {
@@ -179,13 +180,13 @@ public class PortalRenderer {
 
             this.sectionRenderDispatcher = null;
             this.globalBlockEntities.clear();
-            this.sectionOcclusionGraph.waitAndReset(null);
             this.visibleSections.clear();
         }
     }
 
     /// 只在构造和设置门对时调用。门平面和门内摄像机都在这里按实体当前朝向固定下来。
     private void cachePortalFrames() {
+        this.renderedEye = null;
         this.cachedSourcePortalCenter = portalCenter(portal);
         setupPortalFrameCamera(sourcePortalCamera, portal, this.cachedSourcePortalCenter, 0.0F);
 
@@ -243,11 +244,6 @@ public class PortalRenderer {
             return;
         }
         PortalClientManager.ViewChunkNotifier.register(this);
-        // 门的位置/朝向按实体当前姿态重建。门实体本身不会移动，重建结果是稳定的；
-        // 但不同轴的门对视需求不能沿用旧缓存或默认朝向，否则会得到错误的目标门坐标系。
-        refreshIfPortalDataChanged();
-        cachePortalFrames();
-
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         // 本帧开头已按实体当前姿态重建门坐标系。
         Vec3 sourceCenter = this.cachedSourcePortalCenter;
@@ -274,13 +270,6 @@ public class PortalRenderer {
             return;
         }
 
-        // 门实体固定，但门内景象的虚拟相机要按玩家当前视角重新计算。
-        // 没有配对门时不渲染门内世界，compose 阶段会直接输出黑色门面。
-        boolean paired = this.hasPortalTransform;
-        if (paired) {
-            setupVirtualPortalCamera(this.cachedPortalTransform, mainCamera, partialTick);
-        }
-
         RenderTarget mainTarget = minecraft.getMainRenderTarget();
         ensurePortalTarget(mainTarget);
         TextureTarget target = this.portalTarget;
@@ -288,17 +277,27 @@ public class PortalRenderer {
             return;
         }
 
-        if (paired) {
-            Matrix4f portalViewMatrix = new Matrix4f().rotation(camera.rotation().conjugate(new Quaternionf()));
-            Matrix4f portalProjectionMatrix = makePortalProjection(projectionMatrix);
-            // 门内画面渲染使用斜近裁剪投影，但 section 裁剪/offsetToFullyIncludeCameraCube
-            // 仍必须使用正常的主投影，否则斜投影的第三行会让视锥偏移计算出现 NaN。
-            prepareCullFrustum(camera.getPosition(), portalViewMatrix, projectionMatrix);
-            RenderSystem.setProjectionMatrix(portalProjectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
-
-            target.bindWrite(true);
+        // 相机和投影不变时，门内动画按显示器刷新率更新。视差变化必须在当前帧反映。
+        long now = System.nanoTime();
+        if (
+                hasPortalTransform && now < nextRefresh && mainCameraPos.equals(renderedEye)
+                        && renderedRotation.equals(mainCamera.rotation())
+                        && renderedView.equals(frustumMatrix) && renderedProjection.equals(projectionMatrix)
+        ) {
+            composePortal(mainTarget, target, frustumMatrix, projectionMatrix, sourceCenter, mainCameraPos);
+            return;
+        }
+        if (hasPortalTransform) {
+            Window screen = new Window(0, 0, target.width, target.height);
+            Window window = portalWindow(screen, mainCameraPos, sourceCenter, frustumMatrix, projectionMatrix);
+            if (window == null) return;
+            prepareViewArea();
+            setupVirtualPortalCamera(cachedPortalTransform, mainCamera, partialTick);
+            this.renderedEye = null;
             try {
-                renderLevel(deltaTracker, false, portalViewMatrix, portalProjectionMatrix);
+                if (!renderLayer(deltaTracker, projectionMatrix, sourceCenter, partialTick, 0, window)) {
+                    return;
+                }
             } finally {
                 mainTarget.bindWrite(true);
                 RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
@@ -306,9 +305,66 @@ public class PortalRenderer {
                 minecraft.getEntityRenderDispatcher().prepare(minecraft.level, mainCamera, minecraft.crosshairPickEntity);
                 minecraft.getBlockEntityRenderDispatcher().prepare(minecraft.level, mainCamera, minecraft.hitResult);
             }
+            this.renderedEye = mainCameraPos;
+            renderedRotation.set(mainCamera.rotation());
+            renderedView.set(frustumMatrix);
+            renderedProjection.set(projectionMatrix);
+            // 查询显示器会调用 GLFW，跨屏时每秒重新获取一次。
+            if (lastRateQuery == 0 || now - lastRateQuery >= 1_000_000_000L) {
+                int rate = minecraft.getWindow().getRefreshRate();
+                this.refreshInterval = rate > 0 ? 1_000_000_000L / rate : 0;
+                this.lastRateQuery = now;
+            }
+            this.nextRefresh = now + refreshInterval;
         }
 
-        composePortal(mainTarget, frustumMatrix, projectionMatrix, sourceCenter);
+        composePortal(mainTarget, target, frustumMatrix, projectionMatrix, sourceCenter, mainCameraPos);
+    }
+
+    /// 从出口看回入口时继续变换相机。先绘制最深层，相邻层交替读写两个目标。
+    private boolean renderLayer(DeltaTracker delta, Matrix4f projection, Vec3 center, float partialTick, int depth, Window window) {
+        Vec3 eye = camera.getPosition();
+        Quaternionf rotation = new Quaternionf(camera.rotation());
+        Matrix4f view = new Matrix4f().rotation(rotation.conjugate(new Quaternionf()));
+        Matrix4f clipped = makePortalProjection(projection);
+        if (clipped == null) return false;
+
+        boolean nested = false;
+        if (
+                depth + 1 < MAX_PORTAL_LAYERS && portal instanceof PortalEntity entrance
+                        && eye.subtract(center).dot(entrance.getNormal()) > 0
+        ) {
+            Frustum visible = new Frustum(view, projection);
+            visible.prepare(eye.x, eye.y, eye.z);
+            Window child = portalWindow(window, eye, center, view, projection);
+            if (child != null && visible.isVisible(portalBounds(center))) {
+                if (nestedTarget == null) {
+                    this.nestedTarget = new TextureTarget(portalTarget.width, portalTarget.height, true, Minecraft.ON_OSX);
+                }
+                setupVirtualPortalCamera(cachedPortalTransform, camera, partialTick);
+                try {
+                    nested = renderLayer(delta, projection, center, partialTick, depth + 1, child);
+                } finally {
+                    setupCameraPose(camera, minecraft.player, eye, rotation, partialTick);
+                }
+            }
+        }
+        TextureTarget output = depth % 2 == 0 ? portalTarget : nestedTarget;
+        prepareCullFrustum(eye, view, projection, window);
+        RenderSystem.setProjectionMatrix(skyProjectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
+        output.bindWrite(true);
+        // 保持整屏纹理的像素坐标，限制清屏、天空、地形和子门合成的写入范围。
+        RenderSystem.enableScissor(window.x, window.y, window.width, window.height);
+        try {
+            renderLevel(delta, false, view, clipped);
+            if (nested) {
+                TextureTarget input = depth % 2 == 0 ? nestedTarget : portalTarget;
+                composePortal(output, input, view, clipped, center, eye);
+            }
+        } finally {
+            RenderSystem.disableScissor();
+        }
+        return true;
     }
 
     /// 主渲染器的 section 脏标记要转发到这个门自己的 ViewArea，否则传送门画面不会重建。
@@ -316,6 +372,7 @@ public class PortalRenderer {
         if (this.viewArea == null || this.level == null || this.level != Minecraft.getInstance().level) {
             return;
         }
+        this.renderedEye = null;
         this.viewArea.setDirty(sectionX, sectionY, sectionZ, reRenderOnMainThread);
     }
 
@@ -485,29 +542,25 @@ public class PortalRenderer {
             );
         }
 
-        // 门内虚拟相机仍然挂在玩家实体上，实体渲染循环会因此跳过本地玩家模型，
-        // 避免从门里看到玩家自己的投影/身体。
         setupCameraPose(camera, minecraft.player, virtualPosition, virtualRotation, partialTick);
     }
 
     /// Portal 式近裁剪：目标门虚拟相机仍在门背面，只把目标门平面当作近裁剪面。
     /// 这样门贴所在的方块/墙不会被渲染，门内只显示目标门法线方向那一侧。
     /// 标准透视投影的第三行替换为“门平面”，x/y 和透视除法不变。
-    private Matrix4f makePortalProjection(Matrix4f projection) {
+    /// 缺少出口或没有有效裁剪体时返回 null，跳过本次门内渲染，避免显示未裁剪的墙体。
+    private @Nullable Matrix4f makePortalProjection(Matrix4f projection) {
         Vec3 portalCenter = this.cachedDestinationPortalCenter;
         if (portalCenter == null) {
-            return projection;
+            return null;
         }
         Vec3 cameraPos = camera.getPosition();
-        Quaternionf inverseRotation = camera.rotation().conjugate(new Quaternionf());
-        Vector3f normalView = destinationNormal().rotate(inverseRotation);
-        Vector3f centerView = new Vector3f(
-                (float) (portalCenter.x - cameraPos.x),
-                (float) (portalCenter.y - cameraPos.y),
-                (float) (portalCenter.z - cameraPos.z)
-        ).rotate(inverseRotation);
-        double planeD = -normalView.dot(centerView);
-        if (planeD >= -1.0E-4) {
+        // 门贴浮在方块外侧，直接用门贴裁剪会切掉站在地板上的玩家鞋底。
+        Vec3 surface = destinationPortal instanceof PortalEntity exit ? exit.getSurfaceCenter() : portalCenter;
+        Vector3f normal = destinationNormal().normalize();
+        double planeD = cameraPos.subtract(surface).dot(new Vec3(normal));
+        Vector3f normalView = normal.rotate(camera.rotation().conjugate(new Quaternionf()));
+        if (planeD >= 0.0) {
             if (PORTAL_GUARD_LOGGED.add(portal.getId() * 2 + color.ordinal())) {
                 Vec3 entityNormal = destinationPortal instanceof PortalEntity portalEntity ? portalEntity.getNormal() : null;
                 ConfluenceMagicLib.LOGGER.warn(
@@ -515,18 +568,28 @@ public class PortalRenderer {
                         color, planeD, cameraPos, portalCenter, destinationPortalCamera.getLookVector(), entityNormal
                 );
             }
-            return projection;
+            return null;
         }
 
-        // 这里只负责把近裁剪面移到目标门平面；不要根据视锥远点反算 k。
-        // 当视线与门平面接近平行时，反算会得到极大/非有限的 k，进而让视锥矩阵出现 NaN。
-        double k = 2.0;
+        return obliqueProjection(projection, new Vector4d(normalView.x, normalView.y, normalView.z, planeD));
+    }
+
+    /// 相机空间的门平面朝向出口，保留正半空间。逆转置后在原视锥远面选取离门最远的角点。
+    private static @Nullable Matrix4f obliqueProjection(Matrix4f projection, Vector4d plane) {
+        Vector4d clip = new Matrix4d(projection).invert().transpose().transform(new Vector4d(plane));
+        double extent = Math.abs(clip.x) + Math.abs(clip.y) + clip.z + clip.w;
+        // 远面最远的角点也在门背面时，视锥内没有可见的出口区域。
+        if (extent <= 0.0) {
+            return null;
+        }
+
+        // 令门平面映射到 z = -w，最远角点映射到 z = w，仅替换投影矩阵第三行。
+        double k = 2.0 / extent;
         Matrix4f result = new Matrix4f(projection);
-        // JOML 的 mXY 是“第 X 列、第 Y 行”；第三行（z 行）是 m02/m12/m22/m32。
-        result.m02((float) (k * normalView.x) - result.m03());
-        result.m12((float) (k * normalView.y) - result.m13());
-        result.m22((float) (k * normalView.z) - result.m23());
-        result.m32((float) (k * planeD) - result.m33());
+        result.m02((float) (k * plane.x - projection.m03()));
+        result.m12((float) (k * plane.y - projection.m13()));
+        result.m22((float) (k * plane.z - projection.m23()));
+        result.m32((float) (k * plane.w - projection.m33()));
         return result;
     }
 
@@ -535,7 +598,8 @@ public class PortalRenderer {
         accessor.confluence$setInitialized(true);
         accessor.confluence$setLevel(level);
         accessor.confluence$setEntity(cameraEntity);
-        accessor.confluence$setDetached(false);
+        // 虚拟视角与玩家眼睛分离，允许第一人称玩家在门内看到自身。
+        accessor.confluence$setDetached(true);
         accessor.confluence$setPartialTickTime(partialTick);
         accessor.confluence$setPosition(position);
 
@@ -549,6 +613,38 @@ public class PortalRenderer {
         accessor.confluence$setYRot((float) Math.toDegrees(Math.atan2(-forward.x(), forward.z())));
         accessor.confluence$setXRot((float) -Math.toDegrees(Math.asin(Mth.clamp(forward.y(), -1.0F, 1.0F))));
         accessor.confluence$setRoll(0.0F);
+    }
+
+    /// 投影门面外接矩形，返回与父层可见区域的交集。跨过相机平面时保留父层，避免透视除法翻转。
+    private @Nullable Window portalWindow(Window parent, Vec3 eye, Vec3 center, Matrix4f view, Matrix4f projection) {
+        Vector3f left = sourcePortalCamera.getLeftVector();
+        Vector3f up = sourcePortalCamera.getUpVector();
+        Matrix4f transform = new Matrix4f(projection).mul(view);
+        Vector4f point = new Vector4f();
+        int width = portalTarget.width;
+        int height = portalTarget.height;
+        int minX = width;
+        int minY = height;
+        int maxX = 0;
+        int maxY = 0;
+        for (int corner = 0; corner < 4; corner++) {
+            float u = (corner % 2 - 0.5F) * portal.getBbWidth();
+            float v = (corner / 2 - 0.5F) * portal.getBbHeight();
+            point.set(
+                    (float) (center.x - eye.x) + left.x * u + up.x * v,
+                    (float) (center.y - eye.y) + left.y * u + up.y * v,
+                    (float) (center.z - eye.z) + left.z * u + up.z * v, 1
+            );
+            transform.transform(point);
+            if (point.w <= 0) return parent;
+            float x = (point.x / point.w + 1) * width * 0.5F;
+            float y = (point.y / point.w + 1) * height * 0.5F;
+            minX = Math.min(minX, (int) Math.floor(x));
+            minY = Math.min(minY, (int) Math.floor(y));
+            maxX = Math.max(maxX, (int) Math.ceil(x));
+            maxY = Math.max(maxY, (int) Math.ceil(y));
+        }
+        return parent.intersect(minX, minY, maxX, maxY);
     }
 
     private AABB portalBounds(Vec3 center) {
@@ -567,7 +663,11 @@ public class PortalRenderer {
         if (this.portalTarget == null) {
             this.portalTarget = new TextureTarget(mainTarget.width, mainTarget.height, true, Minecraft.ON_OSX);
         } else if (this.portalTarget.width != mainTarget.width || this.portalTarget.height != mainTarget.height) {
+            this.renderedEye = null;
             this.portalTarget.resize(mainTarget.width, mainTarget.height, Minecraft.ON_OSX);
+            if (nestedTarget != null) {
+                nestedTarget.resize(mainTarget.width, mainTarget.height, Minecraft.ON_OSX);
+            }
         }
     }
 
@@ -585,8 +685,7 @@ public class PortalRenderer {
         accessor.confluence$setBufferPool(SectionBufferBuilderPool.allocate(size));
     }
 
-    private void composePortal(RenderTarget mainTarget, Matrix4f frustumMatrix, Matrix4f projectionMatrix, Vec3 center) {
-        TextureTarget target = this.portalTarget;
+    private void composePortal(RenderTarget mainTarget, TextureTarget target, Matrix4f frustumMatrix, Matrix4f projectionMatrix, Vec3 center, Vec3 eye) {
         if (target == null || compositeShader == null) {
             return;
         }
@@ -604,7 +703,7 @@ public class PortalRenderer {
         // 保留主画面的 alpha，和原来的 blit 行为一致。
         RenderSystem.colorMask(true, true, true, false);
         try {
-            drawPortalEllipse(target, frustumMatrix, projectionMatrix, center);
+            drawPortalEllipse(target, frustumMatrix, projectionMatrix, center, eye);
         } finally {
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.depthMask(true);
@@ -615,8 +714,7 @@ public class PortalRenderer {
         }
     }
 
-    private void drawPortalEllipse(TextureTarget target, Matrix4f frustumMatrix, Matrix4f projectionMatrix, Vec3 center) {
-        Vec3 mainCameraPos = minecraft.gameRenderer.getMainCamera().getPosition();
+    private void drawPortalEllipse(TextureTarget target, Matrix4f frustumMatrix, Matrix4f projectionMatrix, Vec3 center, Vec3 mainCameraPos) {
         // 椭圆属于源门，不能用门内虚拟相机的坐标系。
         Vector3f left = sourcePortalCamera.getLeftVector();
         Vector3f up = sourcePortalCamera.getUpVector();
@@ -736,12 +834,13 @@ public class PortalRenderer {
 //        profiler.popPush("sky");
         RenderSystem.setShader(GameRenderer::getPositionShader);
         minecraft.levelRenderer.renderSky(frustumMatrix, skyProjectionMatrix, partialTick, camera, isFoggy, () -> FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_SKY, renderDistance, isFoggy, partialTick));
+        RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
 //        net.neoforged.neoforge.client.ClientHooks.dispatchRenderStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_SKY, self, null, frustumMatrix, projectionMatrix, ticks, camera, frustum);
 //        profiler.popPush("fog");
         FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_TERRAIN, Math.max(renderDistance, 32.0F), isFoggy, partialTick);
 
 //        profiler.popPush("terrain_setup");
-        setupRender(frustum, hasCapturedFrustum, minecraft.player.isSpectator());
+        sectionRenderDispatcher.setCamera(camera.getPosition());
         rebuildPortalVisibleSections(frustum);
 //        profiler.popPush("compile_sections");
         compileSections();
@@ -980,14 +1079,9 @@ public class PortalRenderer {
 //        net.neoforged.neoforge.client.ClientHooks.dispatchRenderStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_PARTICLES, self, poseStack, frustumMatrix, projectionMatrix, ticks, camera, frustum);
 //        }
 
-//        if (minecraft.options.getCloudsType() != CloudStatus.OFF) {
-//            if (transparencyChain != null) {
-//                cloudsTarget.clear(Minecraft.ON_OSX);
-//            }
-//
-//            profiler.popPush("clouds");
-//            minecraft.levelRenderer.renderClouds(poseStack, frustumMatrix, projectionMatrix, partialTick, camX, camY, camZ);
-//        }
+        if (minecraft.options.getCloudsType() != CloudStatus.OFF) {
+            minecraft.levelRenderer.renderClouds(poseStack, frustumMatrix, projectionMatrix, partialTick, camX, camY, camZ);
+        }
 
 //        if (transparencyChain != null) {
 //            RenderStateShard.WEATHER_TARGET.setupRenderState();
@@ -1095,8 +1189,11 @@ public class PortalRenderer {
         List<SectionRenderDispatcher.RenderSection> list = Lists.newArrayList();
 
         for (SectionRenderDispatcher.RenderSection sectionrenderdispatcher$rendersection : this.visibleSections) {
+            if (!sectionrenderdispatcher$rendersection.isDirty()) {
+                continue;
+            }
             SectionPos sectionpos = SectionPos.of(sectionrenderdispatcher$rendersection.getOrigin());
-            if (sectionrenderdispatcher$rendersection.isDirty() && levellightengine.lightOnInSection(sectionpos)) {
+            if (levellightengine.lightOnInSection(sectionpos)) {
                 boolean flag = false;
                 if (this.minecraft.options.prioritizeChunkUpdates().get() == PrioritizeChunkUpdates.NEARBY) {
                     BlockPos blockpos1 = sectionrenderdispatcher$rendersection.getOrigin().offset(8, 8, 8);
@@ -1212,75 +1309,18 @@ public class PortalRenderer {
         }
     }
 
-    private void setupRender(Frustum frustum, boolean hasCapturedFrustum, boolean isSpectator) {
-        Vec3 vec3 = camera.getPosition();
+    /// 各层看到的是同一出口外的区块。只有出口跨区块或视距变化才需要重新定位缓冲。
+    private void prepareViewArea() {
         if (minecraft.options.getEffectiveRenderDistance() != lastViewDistance) {
             allChanged();
         }
-
-//        level.getProfiler().push("camera");
-        // 必须围绕“门的摄像机”来组织可见区块，而不是玩家。否则门摄像机在别处时
-        // ViewArea 会被重新定位到玩家附近，门那边一个区块也找不到，画面就是纯黑。
-        double d0 = vec3.x();
-        double d1 = vec3.y();
-        double d2 = vec3.z();
-        int i = SectionPos.posToSectionCoord(d0);
-        int j = SectionPos.posToSectionCoord(d1);
-        int k = SectionPos.posToSectionCoord(d2);
-        if (lastCameraSectionX != i || lastCameraSectionY != j || lastCameraSectionZ != k) {
-            lastCameraSectionX = i;
-            lastCameraSectionY = j;
-            lastCameraSectionZ = k;
-            viewArea.repositionCamera(d0, d2);
+        int x = SectionPos.posToSectionCoord(cachedDestinationPortalCenter.x);
+        int z = SectionPos.posToSectionCoord(cachedDestinationPortalCenter.z);
+        if (lastExitSectionX != x || lastExitSectionZ != z) {
+            this.lastExitSectionX = x;
+            this.lastExitSectionZ = z;
+            viewArea.repositionCamera(cachedDestinationPortalCenter.x, cachedDestinationPortalCenter.z);
         }
-
-        sectionRenderDispatcher.setCamera(vec3);
-//        level.getProfiler().popPush("cull");
-//        minecraft.getProfiler().popPush("culling");
-        BlockPos blockpos = camera.getBlockPosition();
-        double d3 = Math.floor(vec3.x / 8.0);
-        double d4 = Math.floor(vec3.y / 8.0);
-        double d5 = Math.floor(vec3.z / 8.0);
-        if (d3 != prevCamX || d4 != prevCamY || d5 != prevCamZ) {
-            sectionOcclusionGraph.invalidate();
-        }
-
-        prevCamX = d3;
-        prevCamY = d4;
-        prevCamZ = d5;
-//        minecraft.getProfiler().popPush("update");
-        if (!hasCapturedFrustum) {
-            boolean smartCull = minecraft.smartCull;
-            if (isSpectator && level.getBlockState(blockpos).isSolidRender(level, blockpos)) {
-                smartCull = false;
-            }
-
-            Entity.setViewScale(
-                    Mth.clamp((double) minecraft.options.getEffectiveRenderDistance() / 8.0, 1.0, 2.5) * minecraft.options.entityDistanceScaling().get()
-            );
-//            minecraft.getProfiler().push("section_occlusion_graph");
-            sectionOcclusionGraph.update(smartCull, camera, frustum, visibleSections);
-//            minecraft.getProfiler().pop();
-            double d6 = Math.floor(camera.getXRot() / 2.0F);
-            double d7 = Math.floor(camera.getYRot() / 2.0F);
-            if (sectionOcclusionGraph.consumeFrustumUpdate() || d6 != prevCamRotX || d7 != prevCamRotY) {
-                applyFrustum(LevelRenderer.offsetFrustum(frustum));
-                prevCamRotX = d6;
-                prevCamRotY = d7;
-            }
-        }
-
-//        minecraft.getProfiler().pop();
-    }
-
-    private void applyFrustum(Frustum frustum) {
-        if (!minecraft.isSameThread()) {
-            throw new IllegalStateException("applyFrustum called from wrong thread: " + Thread.currentThread().getName());
-        }
-//        this.minecraft.getProfiler().push("apply_frustum");
-        this.visibleSections.clear();
-        this.sectionOcclusionGraph.addSectionsInFrustum(frustum, this.visibleSections);
-//        this.minecraft.getProfiler().pop();
     }
 
     /// 门内画面使用自己的虚拟相机视锥做 section 可见性判断，不能沿用主渲染器的
@@ -1329,12 +1369,9 @@ public class PortalRenderer {
             }
 
             this.viewArea = new ViewArea(this.sectionRenderDispatcher, this.level, this.minecraft.options.getEffectiveRenderDistance(), minecraft.levelRenderer);
-            this.sectionOcclusionGraph.waitAndReset(this.viewArea);
             this.visibleSections.clear();
-//            Entity entity = this.minecraft.getCameraEntity();
-//            if (entity != null) {
-            this.viewArea.repositionCamera(portal.getX(), portal.getZ());
-//            }
+            this.lastExitSectionX = Integer.MIN_VALUE;
+            this.lastExitSectionZ = Integer.MIN_VALUE;
         }
     }
 
@@ -1361,8 +1398,9 @@ public class PortalRenderer {
         }
     }
 
-    public void prepareCullFrustum(Vec3 cameraPos, Matrix4f frustumMatrix, Matrix4f projectionMatrix) {
-        cullingFrustum = new Frustum(frustumMatrix, projectionMatrix);
+    private void prepareCullFrustum(Vec3 cameraPos, Matrix4f frustumMatrix, Matrix4f projectionMatrix, Window window) {
+        Matrix4f cropped = window.crop(projectionMatrix, portalTarget.width, portalTarget.height);
+        cullingFrustum = new Frustum(frustumMatrix, cropped);
         cullingFrustum.prepare(cameraPos.x(), cameraPos.y(), cameraPos.z());
         skyProjectionMatrix.set(projectionMatrix);
     }
@@ -1434,5 +1472,24 @@ public class PortalRenderer {
         }
         Direction direction = Direction.getNearest(location.x - pos.x, location.y - pos.y, location.z - pos.z);
         return BlockHitResult.miss(location, direction, BlockPos.containing(location));
+    }
+
+    /// 帧缓冲左下角为原点，单位为物理像素。
+    private record Window(int x, int y, int width, int height) {
+        private @Nullable Window intersect(int left, int bottom, int right, int top) {
+            int x0 = Math.max(x, left);
+            int y0 = Math.max(y, bottom);
+            int w = Math.min(x + width, right) - x0;
+            int h = Math.min(y + height, top) - y0;
+            return w > 0 && h > 0 ? new Window(x0, y0, w, h) : null;
+        }
+
+        /// 仅用于可见性测试，将窗口映射回完整裁剪空间，保留原投影的深度和透视除法。
+        private Matrix4f crop(Matrix4f projection, int screenWidth, int screenHeight) {
+            return new Matrix4f().translation(
+                    (float) (screenWidth - 2 * x - width) / width,
+                    (float) (screenHeight - 2 * y - height) / height, 0
+            ).scale((float) screenWidth / width, (float) screenHeight / height, 1).mul(projection);
+        }
     }
 }
