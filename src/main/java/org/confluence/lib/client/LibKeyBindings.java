@@ -6,8 +6,11 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.common.util.Lazy;
 import org.lwjgl.glfw.GLFW;
-import org.mesdag.portlib.event.PortEventHandler;
+import org.mesdag.portlib.event.PortEventBusSubscriber;
+import org.mesdag.portlib.event.PortSubscribeEvent;
+import org.mesdag.portlib.wrapper.PortEnvironment;
 
+@PortEventBusSubscriber(value = PortEnvironment.CLIENT)
 public final class LibKeyBindings {
     public static final Lazy<KeyMapping> FLIP_GRAVITATION = Lazy.of(() -> new KeyMapping(
             "key.confluence_magic_lib.flip_gravitation",
@@ -17,10 +20,7 @@ public final class LibKeyBindings {
             category()
     ));
 
-    public static void init() {
-        PortEventHandler.addListener(LibKeyBindings::registerKeyMapping);
-    }
-
+    @PortSubscribeEvent
     private static void registerKeyMapping(RegisterKeyMappingsEvent event) {
         event.register(FLIP_GRAVITATION.get());
     }

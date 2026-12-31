@@ -1,6 +1,6 @@
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
-package org.confluence.lib.common.entitiy;
+package org.confluence.lib.common.entity;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
 

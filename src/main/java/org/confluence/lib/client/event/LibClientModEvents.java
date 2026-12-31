@@ -1,7 +1,9 @@
 package org.confluence.lib.client.event;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterItemDecorationsEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
@@ -70,5 +72,10 @@ public final class LibClientModEvents {
                 return false;
             });
         }
+    }
+
+    @PortSubscribeEvent
+    private static void entityRenderers$RegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ConfluenceMagicLib.EMPTY_ENTITY.get(), NoopRenderer::new);
     }
 }

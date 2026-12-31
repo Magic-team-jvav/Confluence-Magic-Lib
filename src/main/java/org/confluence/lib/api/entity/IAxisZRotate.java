@@ -1,4 +1,4 @@
-package org.confluence.lib.common.entitiy;
+package org.confluence.lib.api.entity;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;

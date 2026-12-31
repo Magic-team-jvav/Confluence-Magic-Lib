@@ -4,17 +4,21 @@ import com.mojang.datafixers.util.Function4;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import org.confluence.lib.client.LibKeyBindings;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.RegistryObject;
 import org.confluence.lib.common.LibEffects;
 import org.confluence.lib.common.component.ModRarity;
 import org.confluence.lib.common.component.NbtComponent;
 import org.confluence.lib.common.component.ToolMode;
+import org.confluence.lib.common.entity.EmptyEntity;
 import org.confluence.lib.common.item.GroupItem;
 import org.confluence.lib.common.loot.CraftingLootItemCondition;
 import org.confluence.lib.common.particle.CrossDustParticleOptions;
@@ -99,6 +103,17 @@ public final class ConfluenceMagicLib {
     private static final PortAttachmentRegistration ATTACHMENTS = PortRegisterHandler.attachment(LIB_ID);
     public static final PortRegistryEntry<PortAttachmentType<?>, PortAttachmentType<DelayTaskHolder>> DELAY_TASK_HOLDER = ATTACHMENTS.registerSimple("delay_task_holder", () -> PortAttachmentType.builder(DelayTaskHolder::new));
 
+    // region 实体
+    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, LIB_ID);
+    /// 仅供传送门测试/示例使用的无行为实体类型。
+    public static final RegistryObject<EntityType<EmptyEntity>> EMPTY_ENTITY = ENTITY_TYPES.register("empty_entity", () -> EntityType.Builder.of(EmptyEntity::new, MobCategory.MISC).build("confluence_magic_lib:empty_entity"));
+//    public static final RegistryObject<EntityType<PortalEntity>> PORTAL = ENTITY_TYPES.register("portal", id -> EntityType.Builder.of(PortalEntity::new, MobCategory.MISC)
+//            .sized(PortalEntity.PORTAL_WIDTH, PortalEntity.PORTAL_HEIGHT)
+//            .clientTrackingRange(16)
+//            .updateInterval(1)
+//            .build(id.toString()));
+    // endregion
+
     private static final PortRegistration<LootItemConditionType> LOOT_ITEM_CONDITION_TYPES = PortRegisterHandler.create(LIB_ID, Registries.LOOT_CONDITION_TYPE);
     public static final PortRegistryEntry<LootItemConditionType, LootItemConditionType> CRAFTING_LOOT_ITEM_CONDITION = LOOT_ITEM_CONDITION_TYPES.register("crafting", () -> new LootItemConditionType(CraftingLootItemCondition.SERIALIZER));
 
@@ -107,10 +122,6 @@ public final class ConfluenceMagicLib {
         LibStartupConfig.register();
 
         LibEffects.EFFECTS.register(context.getModEventBus());
-
-        if (LibUtils.isPhysicalClient()) {
-            LibKeyBindings.init();
-        }
     }
 
     public static ResourceLocation asResource(String path) {
