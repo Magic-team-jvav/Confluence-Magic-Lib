@@ -2,6 +2,7 @@ package org.confluence.lib.common.data.gen;
 
 import net.minecraft.data.PackOutput;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.neoforged.neoforge.common.data.LanguageProvider;
 import org.confluence.lib.ConfluenceMagicLib;
 import org.confluence.lib.common.LibEffects;
@@ -16,27 +17,27 @@ public final class LibLanguageProvider extends LanguageProvider {
 
     @Override
     protected void addTranslations() {
-        add("attribute.name.player.max_mana", "Maximum Mana", "最大魔力");
-        add("attribute.name.generic.armor_penetration", "Armor Penetration", "护甲穿透");
-        add("attribute.name.generic.artifact_cooldown_reduction", "Artifact Cooldown Reduction", "法器冷却减免");
-        add("attribute.name.generic.critical_chance", "Critical Chance", "暴击率");
-        add("attribute.name.generic.dodge_chance", "Dodge Chance", "闪避率");
-        add("attribute.name.generic.magic_damage", "Magic Damage", "魔法伤害");
-        add("attribute.name.generic.soul_damage", "Soul Damage", "灵魂伤害");
-        add("attribute.name.generic.additional_soul", "Additional Soul Capacity", "额外灵魂容量");
-        add("attribute.name.generic.ranged_damage", "Ranged Damage", "远程伤害");
-        add("attribute.name.generic.ranged_velocity", "Ranged Velocity", "远程速度");
-        add("attribute.name.player.aggro", "Aggro", "仇恨");
-        add("attribute.name.player.fishing_power", "Fishing Power", "渔力");
-        add("attribute.name.player.pickup_range", "Pickup Range", "拾取范围");
-        add("attribute.name.player.mark_damage", "Mark Damage", "标记伤害");
-        add("attribute.name.player.minion_capacity", "Minion Capacity", "仆从容量");
-        add("attribute.name.player.sentry_capacity", "Sentry Capacity", "哨兵容量");
-        add("attribute.name.player.summon_damage", "Summon Damage", "召唤伤害");
-        add("attribute.name.player.summon_knockback", "Summon Knockback", "召唤物击退");
-        add("attribute.name.player.whip_range", "Whip Range", "鞭范围");
-        add("attribute.name.player.mob_spawn_count_multiplier", "Mob Spawn Count Multiplier", "生物生成数量系数");
-        add("attribute.name.player.mob_spawn_speed_multiplier", "Mob Spawn Speed Multiplier", "生物生成速度系数");
+        addAttribute(ConfluenceMagicLib.MAX_MANA.get(), "Maximum Mana", "最大魔力");
+        addAttribute(ConfluenceMagicLib.ARMOR_PENETRATION.get(), "Armor Penetration", "护甲穿透");
+        addAttribute(ConfluenceMagicLib.ARTIFACT_COOLDOWN_REDUCTION.get(), "Artifact Cooldown Reduction", "法器冷却减免");
+        addAttribute(ConfluenceMagicLib.CRITICAL_CHANCE.get(), "Critical Chance", "暴击率");
+        addAttribute(ConfluenceMagicLib.DODGE_CHANCE.get(), "Dodge Chance", "闪避率");
+        addAttribute(ConfluenceMagicLib.MAGIC_DAMAGE.get(), "Magic Damage", "魔法伤害");
+        addAttribute(ConfluenceMagicLib.SOUL_DAMAGE.get(), "Soul Damage", "灵魂伤害");
+        addAttribute(ConfluenceMagicLib.ADDITIONAL_SOUL.get(), "Additional Soul Capacity", "额外灵魂容量");
+        addAttribute(ConfluenceMagicLib.RANGED_DAMAGE.get(), "Ranged Damage", "远程伤害");
+        addAttribute(ConfluenceMagicLib.RANGED_VELOCITY.get(), "Ranged Velocity", "远程速度");
+        addAttribute(ConfluenceMagicLib.AGGRO.get(), "Aggro", "仇恨");
+        addAttribute(ConfluenceMagicLib.FISHING_POWER.get(), "Fishing Power", "渔力");
+        addAttribute(ConfluenceMagicLib.PICKUP_RANGE.get(), "Pickup Range", "拾取范围");
+        addAttribute(ConfluenceMagicLib.MARK_DAMAGE.get(), "Mark Damage", "标记伤害");
+        addAttribute(ConfluenceMagicLib.MINION_CAPACITY.get(), "Minion Capacity", "仆从容量");
+        addAttribute(ConfluenceMagicLib.SENTRY_CAPACITY.get(), "Sentry Capacity", "哨兵容量");
+        addAttribute(ConfluenceMagicLib.SUMMON_DAMAGE.get(), "Summon Damage", "召唤伤害");
+        addAttribute(ConfluenceMagicLib.SUMMON_KNOCKBACK.get(), "Summon Knockback", "召唤物击退");
+        addAttribute(ConfluenceMagicLib.WHIP_RANGE.get(), "Whip Range", "鞭范围");
+        addAttribute(ConfluenceMagicLib.MOB_SPAWN_COUNT_MULTIPLIER.get(), "Mob Spawn Count Multiplier", "生物生成数量系数");
+        addAttribute(ConfluenceMagicLib.MOB_SPAWN_SPEED_MULTIPLIER.get(), "Mob Spawn Speed Multiplier", "生物生成速度系数");
         add("death.attack.soul", "%1$s was consumed by soul damage", "%1$s 被灵魂伤害吞噬了");
         add("death.attack.soul.player", "%1$s was consumed by %2$s's soul damage", "%1$s 的灵魂被 %2$s 吞噬了");
         add("death.attack.soul.item", "%1$s was consumed by %2$s using %3$s", "%1$s 被 %2$s 用 %3$s 夺走了灵魂");
@@ -68,7 +69,11 @@ public final class LibLanguageProvider extends LanguageProvider {
         add("key.confluence_magic_lib.flip_gravitation", "Flip Gravitation", "反转重力");
     }
 
-    public void add(String key, String en, String zh) {
+    private void addAttribute(Attribute attribute, String en, String zh) {
+        add(attribute.getDescriptionId(), en, zh);
+    }
+
+    private void add(String key, String en, String zh) {
         add(key, isEn ? en : zh);
     }
 

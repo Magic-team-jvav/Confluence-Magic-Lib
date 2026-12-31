@@ -26,6 +26,7 @@ import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.*;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -46,6 +47,7 @@ import org.confluence.lib.common.LibDamageTypes;
 import org.confluence.lib.common.LibEffects;
 import org.confluence.lib.common.LibTags;
 import org.confluence.lib.common.data.saved.IGlobalData;
+import org.confluence.lib.common.entity.PortalEntity;
 import org.confluence.lib.common.item.IFunctionCouldEnable;
 import org.confluence.lib.common.worldgen.biome.DynamicBiomeUtils;
 import org.confluence.lib.common.worldgen.biome.MiniBiome;
@@ -108,51 +110,59 @@ public final class LibGameEvents {
     @SubscribeEvent
     public static void serverTick$Post(ServerTickEvent.Post event) {
         NaturalSpawnerUtils.update(event.getServer());
-        for (ServerLevel level : event.getServer().getAllLevels()) DynamicBiomeUtils.tick(level);
+        for (ServerLevel level : event.getServer().getAllLevels()) {
+            DynamicBiomeUtils.tick(level);
+        }
     }
 
     @SubscribeEvent
     public static void chunkLoaded(ChunkEvent.Load event) {
         MiniBiome.invalidate(event.getLevel());
-        if (!(event.getLevel() instanceof ServerLevel level) || !DynamicBiomeUtils.isEnabled())
+        if (!(event.getLevel() instanceof ServerLevel level) || !DynamicBiomeUtils.isEnabled()) {
             return;
+        }
         var pos = event.getChunk().getPos();
         /// 区块加载事件可能来自加载线程，队列只在服务端主线程读写。
         level.getServer().execute(() -> DynamicBiomeUtils.markLoaded(level, pos.x, pos.z));
     }
 
     @SubscribeEvent
-    public static void chunkUnloaded(ChunkEvent.Unload event) {
+    public static void chunk$Unload(ChunkEvent.Unload event) {
         MiniBiome.invalidate(event.getLevel());
     }
 
     @SubscribeEvent
-    public static void chunkWatch(ChunkWatchEvent.Watch event) {
-        if (DynamicBiomeUtils.isEnabled())
+    public static void chunkWatch$Watch(ChunkWatchEvent.Watch event) {
+        if (DynamicBiomeUtils.isEnabled()) {
             DynamicBiomeUtils.watch(event.getLevel(), event.getPlayer(), event.getPos());
+        }
     }
 
     @SubscribeEvent
-    public static void chunkUnwatch(ChunkWatchEvent.UnWatch event) {
+    public static void chunkWatch$Unwatch(ChunkWatchEvent.UnWatch event) {
         DynamicBiomeUtils.unwatch(event.getLevel(), event.getPlayer(), event.getPos());
     }
 
     @SubscribeEvent
     public static void playerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player)
+        if (event.getEntity() instanceof ServerPlayer player) {
             DynamicBiomeUtils.forgetPlayer(player);
+        }
     }
 
     @SubscribeEvent
-    public static void playerCloned(PlayerEvent.Clone event) {
-        if (event.getOriginal() instanceof ServerPlayer player)
+    public static void player$Cloned(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer player) {
             DynamicBiomeUtils.forgetPlayer(player);
+        }
     }
 
     @SubscribeEvent
-    public static void levelUnloaded(LevelEvent.Unload event) {
+    public static void level$Unload(LevelEvent.Unload event) {
         MiniBiome.invalidate(event.getLevel());
-        if (event.getLevel() instanceof ServerLevel level) DynamicBiomeUtils.unload(level);
+        if (event.getLevel() instanceof ServerLevel level) {
+            DynamicBiomeUtils.unload(level);
+        }
     }
 
     @SubscribeEvent
@@ -163,7 +173,7 @@ public final class LibGameEvents {
     }
 
     @SubscribeEvent
-    public static void player$PlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+    public static void playerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         LibStartupConfig.checkIfSomeoneHasViolatedEULA(event.getEntity());
     }
 
@@ -346,5 +356,10 @@ public final class LibGameEvents {
         if (event.isVisible() && !ILibMobEffectInstance.of(event.getEffect()).confluence$isEnabled()) {
             event.setVisible(false);
         }
+    }
+
+    @SubscribeEvent
+    public static void playerInteract$RightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        PortalEntity.Test.onRightClickBlock(event);
     }
 }

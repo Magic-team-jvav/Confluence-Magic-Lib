@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.confluence.lib.client.DynamicLightDispatcher;
+import org.confluence.lib.client.handler.PortalClientManager;
 import org.confluence.lib.client.light.DynamicLightGpu;
 import org.confluence.lib.mixed.SelfGetter;
 import org.joml.Matrix4f;
@@ -35,5 +36,10 @@ public class LevelRendererMixin implements SelfGetter<LevelRenderer> {
     @Inject(method = "setLevel", at = @At("HEAD"))
     private void clearDynamicLight(ClientLevel level, CallbackInfo ci) {
         DynamicLightDispatcher.setLevel(level);
+    }
+
+    @Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
+    private void notifyPortalViewChunks(int sectionX, int sectionY, int sectionZ, boolean reRenderOnMainThread, CallbackInfo ci) {
+        PortalClientManager.ViewChunkNotifier.markSectionDirty(sectionX, sectionY, sectionZ, reRenderOnMainThread);
     }
 }

@@ -31,6 +31,7 @@
     "client": [
         "client.AbstractContainerScreenMixin",
         "client.BlockModelShaperMixin",
+        "client.CameraAccessor",
         "client.ClientEntityMixin",
         "client.ClientItemStackMixin",
         "client.ClientLivingEntityMixin",
@@ -49,7 +50,10 @@
         "client.MissingTextureAtlasSpriteMixin",
         "client.MouseHandlerMixin",
         "client.ProgramMixin",
-        "client.ShaderInstanceMixin"
+        "client.ShaderInstanceMixin",
+        "client.renderer.ViewAreaAccessor",
+        "client.renderer.chunk.SectionRenderDispatcherAccessor",
+        "client.renderer.chunk.SectionRenderDispatcherRenderSectionMixin"
     ],
     "injectors": {
         "defaultRequire": 1

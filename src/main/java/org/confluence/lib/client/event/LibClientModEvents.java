@@ -1,16 +1,17 @@
 package org.confluence.lib.client.event;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceProvider;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import org.confluence.lib.ConfluenceMagicLib;
 import org.confluence.lib.LibStartupConfig;
@@ -18,9 +19,11 @@ import org.confluence.lib.api.animation.third_person.AddPlayerGeoModelEvent;
 import org.confluence.lib.api.animation.third_person.PlayerGeoAnimatable;
 import org.confluence.lib.client.LibKeyBindings;
 import org.confluence.lib.client.particle.CrossDustParticle;
+import org.confluence.lib.client.render.PortalRenderer;
 import org.confluence.lib.client.render.item.GroupItemExtension;
 import org.confluence.lib.common.item.GroupItem;
 
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 
 @EventBusSubscriber(modid = ConfluenceMagicLib.LIB_ID, value = Dist.CLIENT)
@@ -79,5 +82,17 @@ public final class LibClientModEvents {
                 return false;
             });
         }
+    }
+
+    @SubscribeEvent
+    public static void registerShaders(RegisterShadersEvent event) throws IOException {
+        ResourceProvider provider = event.getResourceProvider();
+        event.registerShader(new ShaderInstance(provider, ConfluenceMagicLib.asResource("portal_composite"), DefaultVertexFormat.POSITION_TEX), PortalRenderer::setCompositeShader);
+    }
+
+    @SubscribeEvent
+    public static void entityRenderers$RegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ConfluenceMagicLib.EMPTY_ENTITY.get(), NoopRenderer::new);
+        event.registerEntityRenderer(ConfluenceMagicLib.PORTAL.get(), NoopRenderer::new);
     }
 }

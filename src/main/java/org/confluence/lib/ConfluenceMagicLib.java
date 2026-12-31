@@ -9,6 +9,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
@@ -27,6 +29,8 @@ import org.confluence.lib.common.LibEffects;
 import org.confluence.lib.common.component.ModRarity;
 import org.confluence.lib.common.component.NbtComponent;
 import org.confluence.lib.common.component.ToolMode;
+import org.confluence.lib.common.entity.EmptyEntity;
+import org.confluence.lib.common.entity.PortalEntity;
 import org.confluence.lib.common.item.GroupItem;
 import org.confluence.lib.common.loot.CraftingLootItemCondition;
 import org.confluence.lib.common.particle.CrossDustParticleOptions;
@@ -154,6 +158,17 @@ public final class ConfluenceMagicLib {
     });
     // endregion
 
+    // region 实体
+    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, LIB_ID);
+    /// 仅供传送门测试/示例使用的无行为实体类型。
+    public static final DeferredHolder<EntityType<?>, EntityType<EmptyEntity>> EMPTY_ENTITY = ENTITY_TYPES.register("empty_entity", id -> EntityType.Builder.of(EmptyEntity::new, MobCategory.MISC).build(id.toString()));
+    public static final DeferredHolder<EntityType<?>, EntityType<PortalEntity>> PORTAL = ENTITY_TYPES.register("portal", id -> EntityType.Builder.of(PortalEntity::new, MobCategory.MISC)
+            .sized(PortalEntity.PORTAL_WIDTH, PortalEntity.PORTAL_HEIGHT)
+            .clientTrackingRange(16)
+            .updateInterval(1)
+            .build(id.toString()));
+    // endregion
+
     private static final DeferredRegister<LootItemConditionType> LOOT_ITEM_CONDITION_TYPES = DeferredRegister.create(Registries.LOOT_CONDITION_TYPE, LIB_ID);
     public static final DeferredHolder<LootItemConditionType, LootItemConditionType> CRAFTING_LOOT_ITEM_CONDITION = LOOT_ITEM_CONDITION_TYPES.register("crafting", () -> new LootItemConditionType(CraftingLootItemCondition.CODEC));
 
@@ -182,6 +197,7 @@ public final class ConfluenceMagicLib {
         PIECE_TYPES.register(eventBus);
         DATA_COMPONENT_TYPES.register(eventBus);
         PARTICLES.register(eventBus);
+        ENTITY_TYPES.register(eventBus);
         LOOT_ITEM_CONDITION_TYPES.register(eventBus);
         {
             // 效果层从 1.21 的 TerraCurio（TCEffects）迁到本模块，见 LibEffects 的类注释。
